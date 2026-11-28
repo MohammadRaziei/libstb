@@ -45,8 +45,7 @@ plan make_plan(int channels, tone_mode mode) {
 
 // 0.299 R + 0.587 G + 0.114 B in 16-bit fixed point (19595 + 38470 + 7471 == 65536), rounded: the formula of
 // the gray conversion elsewhere in libstb.
-inline int luma8(int r, int g, int b) noexcept { return (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16; }
-inline int clamp255(int v) noexcept { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+inline std::int64_t luma_int(std::int64_t r, std::int64_t g, std::int64_t b) noexcept { return (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16; }
 
 inline float clamp01(float v) noexcept { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 inline bool is_nan(float v) noexcept { return v != v; }
@@ -63,25 +62,41 @@ void check_levels(float in_black, float in_white, float g, float out_black, floa
     if (!unit(out_black) || !unit(out_white)) throw std::invalid_argument("levels need out_black and out_white in [0, 1]");
 }
 
-// ---------------------------------------------------------------------------------------- 8-bit tables
+// ------------------------------------------------------------------------------------------ level tables
 
-using hist8 = std::array<std::uint64_t, 256>;
-using lut8 = std::array<std::uint8_t, 256>;
+// The integer types with a table of their own (traits::is_tabled_pixel_v: 8 and 16 bits) have one entry for each level, 0 to max:
+// the histogram of a plane counts every level, the mapping gives the new level of each. The same code serves all of them; the
+// formulas are those of Pillow, written with the max of the type instead of 255.
+template <class T>
+constexpr std::size_t levels_v = std::size_t(std::numeric_limits<T>::max()) + 1u;
+template <class T>
+constexpr std::int64_t top_v = std::int64_t(std::numeric_limits<T>::max());
 
-lut8 identity_lut() {
-    lut8 t{};
-    for (int i = 0; i < 256; ++i) t[std::size_t(i)] = std::uint8_t(i);
+using hist_t = std::vector<std::uint64_t>;  // the count of each level
+template <class T>
+using lut_t = std::vector<T>;  // the new value of each level
+
+template <class T>
+inline std::int64_t clamp_level(std::int64_t v) noexcept {
+    return v < 0 ? 0 : (v > top_v<T> ? top_v<T> : v);
+}
+
+template <class T>
+lut_t<T> identity_lut() {
+    lut_t<T> t(levels_v<T>);
+    for (std::size_t i = 0; i < t.size(); ++i) t[i] = T(i);
     return t;
 }
 
-std::vector<hist8> histograms8(const mat8u& m, const plan& p) {
-    std::vector<hist8> h(std::size_t(p.planes), hist8{});
+template <class T>
+std::vector<hist_t> histograms(const mat<T>& m, const plan& p) {
+    std::vector<hist_t> h(std::size_t(p.planes), hist_t(levels_v<T>, 0));
     const int c = p.channels;
     for (int y = 0; y < m.height(); ++y) {
-        const std::uint8_t* s = m.row(y);
+        const T* s = m.row(y);
         for (int x = 0; x < m.width(); ++x, s += c) {
             if (p.luma_plane) {
-                ++h[0][std::size_t(luma8(s[0], s[1], s[2]))];
+                ++h[0][std::size_t(luma_int(s[0], s[1], s[2]))];
             } else {
                 for (int k = 0; k < p.colour; ++k) ++h[std::size_t(k)][s[k]];
             }
@@ -90,38 +105,41 @@ std::vector<hist8> histograms8(const mat8u& m, const plan& p) {
     return h;
 }
 
-std::uint64_t total(const hist8& h) {
+std::uint64_t total(const hist_t& h) {
     std::uint64_t n = 0;
     for (std::uint64_t v : h) n += v;
     return n;
 }
 
 // The cumulative histogram scaled to the levels, the classic equalisation: (cdf - cdf_min) / (n - cdf_min).
-lut8 equalize_lut(const hist8& h) {
+template <class T>
+lut_t<T> equalize_lut(const hist_t& h) {
     const std::uint64_t n = total(h);
-    int vmin = 0;
-    while (vmin < 256 && h[std::size_t(vmin)] == 0) ++vmin;
-    if (vmin >= 256) return identity_lut();
-    const std::uint64_t c0 = h[std::size_t(vmin)];
-    if (n == c0) return identity_lut();  // a single value
+    std::size_t vmin = 0;
+    while (vmin < h.size() && h[vmin] == 0) ++vmin;
+    if (vmin >= h.size()) return identity_lut<T>();
+    const std::uint64_t c0 = h[vmin];
+    if (n == c0) return identity_lut<T>();  // a single value
     const std::uint64_t span = n - c0;
-    lut8 t{};
+    lut_t<T> t(h.size());
     std::uint64_t cum = 0;
-    for (int v = 0; v < 256; ++v) {
-        cum += h[std::size_t(v)];
-        t[std::size_t(v)] = v < vmin ? std::uint8_t(0) : std::uint8_t(((cum - c0) * 255 + span / 2) / span);
+    for (std::size_t v = 0; v < h.size(); ++v) {
+        cum += h[v];
+        t[v] = v < vmin ? T(0) : T(((cum - c0) * std::uint64_t(top_v<T>) + span / 2) / span);
     }
     return t;
 }
 
 // Pillow's autocontrast: `cutoff` percent of the values are cut off at each end, the rest is stretched.
-lut8 auto_contrast_lut(hist8 h, float cutoff_percent) {
+template <class T>
+lut_t<T> auto_contrast_lut(hist_t h, float cutoff_percent) {
     const std::uint64_t n = total(h);
     const std::uint64_t cut = std::uint64_t(double(cutoff_percent) * double(n) / 100.0);
+    const int levels = int(h.size());
     const auto trim = [&](int from, int step) {
         std::uint64_t c = cut;
         int i = from;
-        for (; i >= 0 && i < 256; i += step) {
+        for (; i >= 0 && i < levels; i += step) {
             std::uint64_t& v = h[std::size_t(i)];
             if (c > v) {
                 c -= v;
@@ -135,56 +153,60 @@ lut8 auto_contrast_lut(hist8 h, float cutoff_percent) {
         return i;
     };
     const int lo = trim(0, 1);
-    const int hi = trim(255, -1);
-    if (lo >= 256 || hi < 0 || hi <= lo) return identity_lut();
-    lut8 t{};
-    const int span = hi - lo;
-    for (int v = 0; v < 256; ++v)
-        t[std::size_t(v)] = v <= lo ? std::uint8_t(0) : (v >= hi ? std::uint8_t(255) : std::uint8_t(((v - lo) * 255 + span / 2) / span));
+    const int hi = trim(levels - 1, -1);
+    if (lo >= levels || hi < 0 || hi <= lo) return identity_lut<T>();
+    lut_t<T> t(h.size());
+    const std::int64_t span = hi - lo;
+    for (int v = 0; v < levels; ++v)
+        t[std::size_t(v)] = v <= lo ? T(0) : (v >= hi ? T(top_v<T>) : T(((std::int64_t(v) - lo) * top_v<T> + span / 2) / span));
     return t;
 }
 
 // Each level goes to the lowest level of the reference whose cumulative share is at least its own.
-lut8 match_lut(const hist8& src, const hist8& ref) {
+template <class T>
+lut_t<T> match_lut(const hist_t& src, const hist_t& ref) {
     const double ns = double(total(src)), nr = double(total(ref));
-    lut8 t{};
+    lut_t<T> t(src.size());
     std::uint64_t cs = 0, cr = ref[0];
     std::size_t u = 0;
     for (std::size_t v = 0; v < t.size(); ++v) {
         cs += src[v];
         const double p = double(cs) / ns;
         while (u + 1 < ref.size() && double(cr) / nr < p) cr += ref[++u];
-        t[v] = std::uint8_t(u);
+        t[v] = T(u);
     }
     return t;
 }
 
-lut8 gamma_table(float g) {
-    const double inv = 1.0 / double(g);
-    lut8 t{};
-    for (int i = 0; i < 256; ++i) t[std::size_t(i)] = std::uint8_t(clamp255(int(std::lround(255.0 * std::pow(double(i) / 255.0, inv)))));
+template <class T>
+lut_t<T> gamma_table(float g) {
+    const double inv = 1.0 / double(g), top = double(top_v<T>);
+    lut_t<T> t(levels_v<T>);
+    for (std::size_t i = 0; i < t.size(); ++i) t[i] = T(clamp_level<T>(std::lround(top * std::pow(double(i) / top, inv))));
     return t;
 }
 
-lut8 levels_table(float in_black, float in_white, float g, float out_black, float out_white) {
-    const double ib = in_black, iw = in_white, ob = out_black, ow = out_white, inv = 1.0 / double(g);
-    lut8 t{};
-    for (int i = 0; i < 256; ++i) {
-        double s = (double(i) / 255.0 - ib) / (iw - ib);
+template <class T>
+lut_t<T> levels_table(float in_black, float in_white, float g, float out_black, float out_white) {
+    const double ib = in_black, iw = in_white, ob = out_black, ow = out_white, inv = 1.0 / double(g), top = double(top_v<T>);
+    lut_t<T> t(levels_v<T>);
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        double s = (double(i) / top - ib) / (iw - ib);
         s = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s);
         const double v = ob + std::pow(s, inv) * (ow - ob);
-        t[std::size_t(i)] = std::uint8_t(clamp255(int(std::lround(255.0 * v))));
+        t[i] = T(clamp_level<T>(std::lround(top * v)));
     }
     return t;
 }
 
 // `applied` channels of every pixel go through a table each: tables + k * table_stride for channel k
 // (table_stride 0: the same table for all).
-void apply_tables(mat8u& img, const std::uint8_t* tables, std::size_t table_stride, int applied) {
+template <class T>
+void apply_tables(mat<T>& img, const T* tables, std::size_t table_stride, int applied) {
     const int c = img.channels(), w = img.width();
     parallel_for(std::size_t(img.height()), double(w) * double(c) * table_ns, [&](std::size_t y0, std::size_t y1) {
         for (std::size_t y = y0; y < y1; ++y) {
-            std::uint8_t* s = img.row(int(y));
+            T* s = img.row(int(y));
             for (int x = 0; x < w; ++x, s += c)
                 for (int k = 0; k < applied; ++k) s[k] = tables[std::size_t(k) * table_stride + s[k]];
         }
@@ -192,25 +214,26 @@ void apply_tables(mat8u& img, const std::uint8_t* tables, std::size_t table_stri
 }
 
 // Applies the table of each plane (one per colour channel, or the one of the brightness).
-void apply_plan8(mat8u& img, const plan& p, const std::vector<lut8>& luts) {
+template <class T>
+void apply_plan_int(mat<T>& img, const plan& p, const std::vector<lut_t<T>>& luts) {
     if (!p.luma_plane) {
-        std::vector<std::uint8_t> flat;
-        flat.reserve(luts.size() * 256);
-        for (const lut8& t : luts) flat.insert(flat.end(), t.begin(), t.end());
-        apply_tables(img, flat.data(), 256, p.colour);
+        std::vector<T> flat;
+        flat.reserve(luts.size() * levels_v<T>);
+        for (const lut_t<T>& t : luts) flat.insert(flat.end(), t.begin(), t.end());
+        apply_tables<T>(img, flat.data(), levels_v<T>, p.colour);
         return;
     }
-    const lut8& t = luts[0];
+    const lut_t<T>& t = luts[0];
     const int c = p.channels, w = img.width();
     parallel_for(std::size_t(img.height()), double(w) * double(c) * table_ns, [&](std::size_t y0, std::size_t y1) {
         for (std::size_t y = y0; y < y1; ++y) {
-            std::uint8_t* s = img.row(int(y));
+            T* s = img.row(int(y));
             for (int x = 0; x < w; ++x, s += c) {
-                const int yy = luma8(s[0], s[1], s[2]);
-                const int d = int(t[std::size_t(yy)]) - yy;
-                s[0] = std::uint8_t(clamp255(s[0] + d));
-                s[1] = std::uint8_t(clamp255(s[1] + d));
-                s[2] = std::uint8_t(clamp255(s[2] + d));
+                const std::int64_t yy = luma_int(s[0], s[1], s[2]);
+                const std::int64_t d = std::int64_t(t[std::size_t(yy)]) - yy;
+                s[0] = T(clamp_level<T>(std::int64_t(s[0]) + d));
+                s[1] = T(clamp_level<T>(std::int64_t(s[1]) + d));
+                s[2] = T(clamp_level<T>(std::int64_t(s[2]) + d));
             }
         }
     });
@@ -379,33 +402,34 @@ void map_colour_values(mat32f& img, F&& f) {
 // histogram over [0, 1] with the smallest and the largest value), what a mapping is (a 256-entry table, or a line or a
 // table of knots to interpolate) and how it is applied. The pipeline below is written once over T; only the types
 // listed here are accepted (any other T does not compile: the primary template has no definition).
-template <class T>
+template <class T, class = void>
 struct tone_kernel;
 
-template <>
-struct tone_kernel<std::uint8_t> {
-    using stats = hist8;
-    using map = lut8;
+// Every tabled integer type (8 and 16 bits): the statistics are the histogram of each plane and the mapping is a table.
+template <class T>
+struct tone_kernel<T, std::enable_if_t<traits::is_tabled_pixel_v<T>>> {
+    using stats = hist_t;
+    using map = lut_t<T>;
 
-    static std::vector<stats> analyse(const mat8u& m, const plan& p) { return histograms8(m, p); }
-    static void apply(mat8u& m, const plan& p, const std::vector<map>& maps) { apply_plan8(m, p, maps); }
+    static std::vector<stats> analyse(const mat<T>& m, const plan& p) { return histograms<T>(m, p); }
+    static void apply(mat<T>& m, const plan& p, const std::vector<map>& maps) { apply_plan_int<T>(m, p, maps); }
 
-    static map equalize(const stats& s) { return equalize_lut(s); }
-    static map auto_contrast(const stats& s, float cutoff_percent) { return auto_contrast_lut(s, cutoff_percent); }
-    static map match(const stats& s, const stats& ref) { return match_lut(s, ref); }
+    static map equalize(const stats& s) { return equalize_lut<T>(s); }
+    static map auto_contrast(const stats& s, float cutoff_percent) { return auto_contrast_lut<T>(s, cutoff_percent); }
+    static map match(const stats& s, const stats& ref) { return match_lut<T>(s, ref); }
     static void check_reference(const std::vector<stats>&) {}  // a histogram of a non-empty image is never empty
 
-    static void gamma(mat8u& img, float g) {
+    static void gamma(mat<T>& img, float g) {
         if (img.empty()) return;
         const plan p = make_plan(img.channels(), tone_mode::per_channel);
-        const lut8 t = gamma_table(g);
-        apply_tables(img, t.data(), 0, p.colour);
+        const lut_t<T> t = gamma_table<T>(g);
+        apply_tables<T>(img, t.data(), 0, p.colour);
     }
-    static void levels(mat8u& img, float in_black, float in_white, float g, float out_black, float out_white) {
+    static void levels(mat<T>& img, float in_black, float in_white, float g, float out_black, float out_white) {
         if (img.empty()) return;
         const plan p = make_plan(img.channels(), tone_mode::per_channel);
-        const lut8 t = levels_table(in_black, in_white, g, out_black, out_white);
-        apply_tables(img, t.data(), 0, p.colour);
+        const lut_t<T> t = levels_table<T>(in_black, in_white, g, out_black, out_white);
+        apply_tables<T>(img, t.data(), 0, p.colour);
     }
 };
 
@@ -456,68 +480,81 @@ void remap_from_histogram(mat<T>& img, tone_mode mode, MakeMap&& make_map) {
 
 // ------------------------------------------------------------------------------------------------ CLAHE
 
-// One tile's mapping, 257 floats in [0, 1]. On 8 bits entry v (0..255) is the new value of level v; on floats entry k
-// is the new value at the bin edge k / 256 and the values in between are interpolated linearly (as fmap does).
-constexpr int clahe_size = fbins + 1;
-using clahe_table = std::array<float, clahe_size>;
+// One tile's mapping, `bins + 1` floats in [0, 1]. A tile has 256 bins whatever the type, so that clip_limit (a multiple of the mean
+// count of a bin) means the same on every depth. On 8 bits entry v is the new value of level v. On the other types (a wider integer, a
+// float) entry k is the new value at the bin edge k / 256 of the range and the values in between are interpolated linearly (as fmap
+// does): an integer level is read as level / max.
+using clahe_table = std::vector<float>;
 
-// The level a pixel has in plane `k`, or -1 for a NaN (floats only).
-inline int clahe_level(const std::uint8_t* s, const plan& p, int k) noexcept {
-    return p.luma_plane ? luma8(s[0], s[1], s[2]) : int(s[k]);
+// Whether the table of a type is a map of knots with interpolation between them (floats and the integers of more than 8 bits).
+template <class T>
+constexpr bool clahe_interpolates() {
+    if constexpr (std::is_same_v<T, float>) return true;
+    else return std::numeric_limits<T>::digits > 8;
 }
-inline int clahe_level(const float* s, const plan& p, int k) noexcept {
-    float v;
-    if (p.luma_plane) {
-        if (is_nan(s[0]) || is_nan(s[1]) || is_nan(s[2])) return -1;
-        v = clamp01(luma_f(clamp01(s[0]), clamp01(s[1]), clamp01(s[2])));
+
+// The bin a pixel has in plane `k`, or -1 for a NaN (floats only).
+template <class T>
+inline int clahe_level(const T* s, const plan& p, int k) noexcept {
+    if constexpr (std::is_same_v<T, float>) {
+        float v;
+        if (p.luma_plane) {
+            if (is_nan(s[0]) || is_nan(s[1]) || is_nan(s[2])) return -1;
+            v = clamp01(luma_f(clamp01(s[0]), clamp01(s[1]), clamp01(s[2])));
+        } else {
+            if (is_nan(s[k])) return -1;
+            v = clamp01(s[k]);
+        }
+        const int b = int(v * float(fbins));
+        return b > fbins - 1 ? fbins - 1 : b;
     } else {
-        if (is_nan(s[k])) return -1;
-        v = clamp01(s[k]);
+        const std::int64_t level = p.luma_plane ? luma_int(s[0], s[1], s[2]) : std::int64_t(s[k]);
+        return int((level * fbins) >> std::numeric_limits<T>::digits);  // floor(level * 256 / 2^digits)
     }
-    const int b = int(v * float(fbins));
-    return b > fbins - 1 ? fbins - 1 : b;
 }
 
 // The mapping of one tile from its histogram: the bins are cut at `clip_limit` times the mean count, what was cut is
 // shared out evenly (the remainder, one count at a time, at evenly spaced bins) and the cumulative histogram is the
 // mapping. A tile of at most one occupied bin (a flat patch, or no values) maps every value to itself: there is
 // nothing to spread, and spreading it would invent contrast out of noise. Returns true for that identity.
-bool clahe_table_of(hist8 h, double clip_limit, bool knots, clahe_table& t) {
+bool clahe_table_of(hist_t h, double clip_limit, bool knots, clahe_table& t) {
+    const std::uint64_t nb = h.size();
+    t.assign(std::size_t(nb) + 1, 0.0f);
     std::uint64_t n = total(h);
     int occupied = 0;
     for (std::uint64_t v : h) occupied += v != 0;
     if (occupied < 2) {
-        for (int k = 0; k < clahe_size; ++k) t[std::size_t(k)] = knots ? float(k) / float(fbins) : float(k) / 255.0f;
+        for (std::uint64_t k = 0; k <= nb; ++k) t[std::size_t(k)] = knots ? float(k) / float(nb) : float(k) / float(nb - 1);
         return true;
     }
-    const std::uint64_t clip = std::max<std::uint64_t>(1, std::uint64_t(clip_limit * double(n) / double(fbins)));
+    const std::uint64_t clip = std::max<std::uint64_t>(1, std::uint64_t(clip_limit * double(n) / double(nb)));
     std::uint64_t excess = 0;
     for (std::uint64_t& v : h)
         if (v > clip) {
             excess += v - clip;
             v = clip;
         }
-    const std::uint64_t batch = excess / fbins;
-    std::uint64_t residual = excess % fbins;
+    const std::uint64_t batch = excess / nb;
+    std::uint64_t residual = excess % nb;
     for (std::uint64_t& v : h) v += batch;
     if (residual > 0) {
-        const std::uint64_t step = std::max<std::uint64_t>(fbins / residual, 1);
-        for (std::uint64_t i = 0; i < fbins && residual > 0; i += step, --residual) ++h[std::size_t(i)];
+        const std::uint64_t step = std::max<std::uint64_t>(nb / residual, 1);
+        for (std::uint64_t i = 0; i < nb && residual > 0; i += step, --residual) ++h[std::size_t(i)];
     }
     n = total(h);  // the same count as before: what was cut was given back
     std::uint64_t cum = 0;
     if (knots) {
         t[0] = 0.0f;
-        for (int k = 0; k < fbins; ++k) {
+        for (std::uint64_t k = 0; k < nb; ++k) {
             cum += h[std::size_t(k)];
             t[std::size_t(k) + 1] = float(double(cum) / double(n));
         }
     } else {
-        for (int k = 0; k < fbins; ++k) {
+        for (std::uint64_t k = 0; k < nb; ++k) {
             cum += h[std::size_t(k)];
             t[std::size_t(k)] = float(double(cum) / double(n));
         }
-        t[fbins] = t[fbins - 1];
+        t[std::size_t(nb)] = t[std::size_t(nb) - 1];
     }
     return false;
 }
@@ -563,19 +600,20 @@ inline int clahe_edge(int t, int len, int tiles) noexcept {
 
 template <class T>
 void clahe_run(mat<T>& img, double clip_limit, int tx, int ty, tone_mode mode) {
-    constexpr bool knots = std::is_same_v<T, float>;
     const plan p = make_plan(img.channels(), mode);
     const int w = img.width(), h = img.height(), c = p.channels;
     const std::size_t tiles = std::size_t(tx) * std::size_t(ty), planes = std::size_t(p.planes);
 
+    constexpr int nb = fbins;
+    constexpr bool knots = clahe_interpolates<T>();
     std::vector<clahe_table> tables(planes * tiles);
     std::vector<char> identity(planes * tiles, 0);
     const double tile_cost = double(w) * double(h) / double(tiles) * double(p.planes) * float_ns;
     parallel_for(tiles, tile_cost, [&](std::size_t t0, std::size_t t1) {
-        std::vector<hist8> hist(planes);
+        std::vector<hist_t> hist(planes, hist_t(std::size_t(nb)));
         for (std::size_t t = t0; t < t1; ++t) {
             const int i = int(t % std::size_t(tx)), j = int(t / std::size_t(tx));
-            for (hist8& hk : hist) hk.fill(0);
+            for (hist_t& hk : hist) std::fill(hk.begin(), hk.end(), std::uint64_t(0));
             const int x0 = clahe_edge(i, w, tx), x1 = clahe_edge(i + 1, w, tx);
             const int y0 = clahe_edge(j, h, ty), y1 = clahe_edge(j + 1, h, ty);
             for (int y = y0; y < y1; ++y) {
@@ -610,16 +648,21 @@ void clahe_run(mat<T>& img, double clip_limit, int tx, int ty, tone_mode mode) {
                                          ax.f * clahe_at(base[std::size_t(ay.b * tx + ax.b)], level);
                     return (1.0f - ay.f) * top + ay.f * bottom;
                 };
-                if constexpr (std::is_same_v<T, std::uint8_t>) {
-                    const auto to8 = [](float v) { return clamp255(int(v * 255.0f + 0.5f)); };
+                if constexpr (!std::is_same_v<T, float>) {
+                    const auto to_level = [](float v) { return clamp_level<T>(std::int64_t(v * float(top_v<T>) + 0.5f)); };
+                    // what the tables are asked about: the level itself on 8 bits, level / max where they are interpolated
+                    const auto at = [](std::int64_t level) {
+                        if constexpr (clahe_interpolates<T>()) return float(level) / float(top_v<T>);
+                        else return int(level);
+                    };
                     if (p.luma_plane) {
-                        const int yy = luma8(s[0], s[1], s[2]);
-                        const int d = to8(mapped(0, yy)) - yy;
-                        s[0] = std::uint8_t(clamp255(s[0] + d));
-                        s[1] = std::uint8_t(clamp255(s[1] + d));
-                        s[2] = std::uint8_t(clamp255(s[2] + d));
+                        const std::int64_t yy = luma_int(s[0], s[1], s[2]);
+                        const std::int64_t d = to_level(mapped(0, at(yy))) - yy;
+                        s[0] = T(clamp_level<T>(std::int64_t(s[0]) + d));
+                        s[1] = T(clamp_level<T>(std::int64_t(s[1]) + d));
+                        s[2] = T(clamp_level<T>(std::int64_t(s[2]) + d));
                     } else {
-                        for (int k = 0; k < p.colour; ++k) s[k] = std::uint8_t(to8(mapped(std::size_t(k), int(s[k]))));
+                        for (int k = 0; k < p.colour; ++k) s[k] = T(to_level(mapped(std::size_t(k), at(std::int64_t(s[k])))));
                     }
                 } else {
                     if (p.luma_plane) {
@@ -650,22 +693,10 @@ void check_clahe(float clip_limit, int tiles_x, int tiles_y) {
 
 // ============================================================================================ histograms
 
-mat32i histogram(const mat8u& src) {
-    if (src.empty()) return mat32i();
-    if (std::uint64_t(src.width()) * std::uint64_t(src.height()) > std::uint64_t(std::numeric_limits<std::int32_t>::max()))
-        throw std::invalid_argument("too many values for a histogram of 32-bit counts");
-    const int c = src.channels();
-    mat32i h(256, 1, c);
-    std::int32_t* out = h.data();
-    for (int y = 0; y < src.height(); ++y) {
-        const std::uint8_t* s = src.row(y);
-        for (int x = 0; x < src.width(); ++x, s += c)
-            for (int k = 0; k < c; ++k) ++out[std::size_t(s[k]) * std::size_t(c) + std::size_t(k)];
-    }
-    return h;
-}
-
-mat32i histogram(const mat32f& src, int bins) {
+// The bin of an integer level: `bins` equal groups of levels, floor(level * bins / 2^digits) (a bin each when bins is the number of
+// levels), computed in integers so that no level lands on the wrong side of a bin edge.
+template <class T>
+mat32i detail::histogram_mat(const mat<T>& src, int bins) {
     if (bins < 1 || bins > 65536) throw std::invalid_argument("bins must be between 1 and 65536");
     if (src.empty()) return mat32i();
     if (std::uint64_t(src.width()) * std::uint64_t(src.height()) > std::uint64_t(std::numeric_limits<std::int32_t>::max()))
@@ -674,13 +705,18 @@ mat32i histogram(const mat32f& src, int bins) {
     mat32i h(bins, 1, c);
     std::int32_t* out = h.data();
     for (int y = 0; y < src.height(); ++y) {
-        const float* s = src.row(y);
+        const T* s = src.row(y);
         for (int x = 0; x < src.width(); ++x, s += c)
             for (int k = 0; k < c; ++k) {
-                if (is_nan(s[k])) continue;
-                int b = int(clamp01(s[k]) * float(bins));
-                if (b > bins - 1) b = bins - 1;
-                ++out[std::size_t(b) * std::size_t(c) + std::size_t(k)];
+                std::size_t b;
+                if constexpr (std::is_same_v<T, float>) {
+                    if (is_nan(s[k])) continue;
+                    b = std::size_t(int(clamp01(s[k]) * float(bins)));
+                    if (b > std::size_t(bins) - 1) b = std::size_t(bins) - 1;
+                } else {
+                    b = std::size_t((std::uint64_t(s[k]) * std::uint64_t(bins)) >> std::numeric_limits<T>::digits);
+                }
+                ++out[b * std::size_t(c) + std::size_t(k)];
             }
     }
     return h;
@@ -688,48 +724,65 @@ mat32i histogram(const mat32f& src, int bins) {
 
 // ============================================================================================ tables
 
-mat8u gamma_lut(float g) {
+template <class T>
+std::enable_if_t<traits::is_tabled_pixel_v<T>, mat<T>> gamma_lut(float g) {
     check_gamma(g);
-    const lut8 t = gamma_table(g);
-    return mat8u(256, 1, 1, std::vector<std::uint8_t>(t.begin(), t.end()));
+    return mat<T>(int(levels_v<T>), 1, 1, gamma_table<T>(g));
 }
 
-mat8u levels_lut(float in_black, float in_white, float g, float out_black, float out_white) {
+template <class T>
+std::enable_if_t<traits::is_tabled_pixel_v<T>, mat<T>> levels_lut(float in_black, float in_white, float g, float out_black, float out_white) {
     check_levels(in_black, in_white, g, out_black, out_white);
-    const lut8 t = levels_table(in_black, in_white, g, out_black, out_white);
-    return mat8u(256, 1, 1, std::vector<std::uint8_t>(t.begin(), t.end()));
+    return mat<T>(int(levels_v<T>), 1, 1, levels_table<T>(in_black, in_white, g, out_black, out_white));
 }
 
-image8u apply_lut(const mat8u& src, const mat8u& lut) {
-    if (lut.width() != 256 || lut.height() != 1 || lut.empty())
-        throw std::invalid_argument("a lut is 256 x 1 (with one channel, or one per channel of the image)");
-    if (src.empty()) return image8u();
+namespace {
+template <class T>
+mat<T> apply_lut_to(const mat<T>& src, const mat<T>& lut) {
+    const std::size_t levels = levels_v<T>;
+    if (std::size_t(lut.width()) != levels || lut.height() != 1 || lut.empty())
+        throw std::invalid_argument("a lut has one entry for each level (256 for 8 bits, 65536 for 16 bits) and 1 row (with one channel, or one per channel of the image)");
+    if (src.empty()) return mat<T>();
     if (lut.channels() != 1 && lut.channels() != src.channels())
         throw std::invalid_argument("a lut has one channel or as many as the image");
-    image8u out(src.copy());  // throws invalid_argument for more than 4 channels
+    if (src.channels() > 4) throw std::invalid_argument("expected an image of 1 to 4 channels (gray, gray + alpha, RGB, RGBA)");
+    mat<T> out(src.copy());
     const int lc = lut.channels();
-    std::vector<std::uint8_t> tables(std::size_t(lc) * 256);  // one contiguous table per channel
+    std::vector<T> tables(std::size_t(lc) * levels);  // one contiguous table per channel
     for (int k = 0; k < lc; ++k)
-        for (int v = 0; v < 256; ++v) tables[std::size_t(k) * 256 + std::size_t(v)] = lut.data()[std::size_t(v) * std::size_t(lc) + std::size_t(k)];
-    apply_tables(out, tables.data(), lc == 1 ? 0 : 256, out.channels());
+        for (std::size_t v = 0; v < levels; ++v) tables[std::size_t(k) * levels + v] = lut.data()[v * std::size_t(lc) + std::size_t(k)];
+    apply_tables<T>(out, tables.data(), lc == 1 ? 0 : levels, out.channels());
     return out;
 }
+}  // namespace
+
+image8u apply_lut(const mat8u& src, const mat8u& lut) { return image8u(apply_lut_to<std::uint8_t>(src, lut)); }
+mat<std::uint16_t> apply_lut(const mat<std::uint16_t>& src, const mat<std::uint16_t>& lut) { return apply_lut_to<std::uint16_t>(src, lut); }
+
+template STB_API mat<std::uint8_t> gamma_lut<std::uint8_t>(float);
+template STB_API mat<std::uint16_t> gamma_lut<std::uint16_t>(float);
+template STB_API mat<std::uint8_t> levels_lut<std::uint8_t>(float, float, float, float, float);
+template STB_API mat<std::uint16_t> levels_lut<std::uint16_t>(float, float, float, float, float);
+template STB_API mat32i detail::histogram_mat<std::uint8_t>(const mat<std::uint8_t>&, int);
+template STB_API mat32i detail::histogram_mat<std::uint16_t>(const mat<std::uint16_t>&, int);
+template STB_API mat32i detail::histogram_mat<std::uint32_t>(const mat<std::uint32_t>&, int);
+template STB_API mat32i detail::histogram_mat<float>(const mat<float>&, int);
 
 // ============================================================================================ adjustments
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::equalize_inplace_mat(mat<T>& img, tone_mode mode) {
+detail::tone_t<T> detail::equalize_inplace_mat(mat<T>& img, tone_mode mode) {
     remap_from_histogram(img, mode, [](std::size_t, const auto& s) { return tone_kernel<T>::equalize(s); });
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::auto_contrast_inplace_mat(mat<T>& img, float cutoff_percent, tone_mode mode) {
+detail::tone_t<T> detail::auto_contrast_inplace_mat(mat<T>& img, float cutoff_percent, tone_mode mode) {
     check_cutoff(cutoff_percent);
     remap_from_histogram(img, mode, [&](std::size_t, const auto& s) { return tone_kernel<T>::auto_contrast(s, cutoff_percent); });
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::match_histogram_inplace_mat(mat<T>& img, const mat<T>& reference, tone_mode mode) {
+detail::tone_t<T> detail::match_histogram_inplace_mat(mat<T>& img, const mat<T>& reference, tone_mode mode) {
     using kernel = tone_kernel<T>;
     if (reference.empty()) throw std::invalid_argument("the reference is empty");
     if (img.empty()) return;
@@ -742,7 +795,7 @@ traits::if_image_t<mat<T>, void> detail::match_histogram_inplace_mat(mat<T>& img
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::clahe_inplace_mat(mat<T>& img, float clip_limit, int tiles_x, int tiles_y, tone_mode mode) {
+detail::tone_t<T> detail::clahe_inplace_mat(mat<T>& img, float clip_limit, int tiles_x, int tiles_y, tone_mode mode) {
     check_clahe(clip_limit, tiles_x, tiles_y);
     if (tiles_y == 0) tiles_y = tiles_x;
     if (img.empty()) return;
@@ -753,13 +806,13 @@ traits::if_image_t<mat<T>, void> detail::clahe_inplace_mat(mat<T>& img, float cl
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::gamma_inplace_mat(mat<T>& img, float g) {
+detail::tone_t<T> detail::gamma_inplace_mat(mat<T>& img, float g) {
     check_gamma(g);
     tone_kernel<T>::gamma(img, g);
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::levels_inplace_mat(mat<T>& img, float in_black, float in_white, float g, float out_black,
+detail::tone_t<T> detail::levels_inplace_mat(mat<T>& img, float in_black, float in_white, float g, float out_black,
                                                 float out_white) {
     check_levels(in_black, in_white, g, out_black, out_white);
     tone_kernel<T>::levels(img, in_black, in_white, g, out_black, out_white);
@@ -768,16 +821,22 @@ traits::if_image_t<mat<T>, void> detail::levels_inplace_mat(mat<T>& img, float i
 // The element types libstb is built for (tone_kernel<T> is defined for these two). The templates are declared in
 // stb/tone.hpp without a body, so these lines are what the rest of the program links to.
 template STB_API void detail::equalize_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, tone_mode);
+template STB_API void detail::equalize_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, tone_mode);
 template STB_API void detail::equalize_inplace_mat<float>(mat<float>&, tone_mode);
 template STB_API void detail::auto_contrast_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, float, tone_mode);
+template STB_API void detail::auto_contrast_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, float, tone_mode);
 template STB_API void detail::auto_contrast_inplace_mat<float>(mat<float>&, float, tone_mode);
 template STB_API void detail::match_histogram_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, const mat<std::uint8_t>&, tone_mode);
+template STB_API void detail::match_histogram_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, const mat<std::uint16_t>&, tone_mode);
 template STB_API void detail::match_histogram_inplace_mat<float>(mat<float>&, const mat<float>&, tone_mode);
 template STB_API void detail::clahe_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, float, int, int, tone_mode);
+template STB_API void detail::clahe_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, float, int, int, tone_mode);
 template STB_API void detail::clahe_inplace_mat<float>(mat<float>&, float, int, int, tone_mode);
 template STB_API void detail::gamma_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, float);
+template STB_API void detail::gamma_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, float);
 template STB_API void detail::gamma_inplace_mat<float>(mat<float>&, float);
 template STB_API void detail::levels_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, float, float, float, float, float);
+template STB_API void detail::levels_inplace_mat<std::uint16_t>(mat<std::uint16_t>&, float, float, float, float, float);
 template STB_API void detail::levels_inplace_mat<float>(mat<float>&, float, float, float, float, float);
 
 std::string_view tone_mode_name(tone_mode m) noexcept {

@@ -1,8 +1,9 @@
 #pragma once
 
 // Tone: histograms and the adjustments of brightness and contrast built on them (equalize, auto_contrast,
-// match_histogram, clahe), and gamma, levels and look-up tables. They work on 8-bit data (mat8u, so image8u too)
-// and on floats (mat32f, which is image32f).
+// match_histogram, clahe), and gamma, levels and look-up tables. They work on 8-bit data (mat8u, so image8u too),
+// on floats (mat32f, which is image32f) and on 16 and 32 bits (mat<std::uint16_t>, mat<std::uint32_t>): the integers up to 16
+// bits are done with a table that has one entry for each level (the same code for 8 and 16 bits), a 32-bit one as floats.
 //
 // The functions that know what a channel means take an image: 1 to 4 channels, which are gray, gray + alpha,
 // RGB and RGBA. The alpha channel is never changed. Whatever you pass in is what you get back: an image8u
@@ -25,11 +26,13 @@
 //   image8u better = stb::equalize(img);                         // luma only: the colours do not shift
 //   stb::auto_contrast_inplace(img, 1.0f);                       // drop the darkest and brightest 1 %
 //   mat32f f = stb::equalize(stb::cast<float>(img));                  // the same on floats
-//   mat32i h = stb::histogram(img);                              // 256 x 1 x channels counts
+//   mat32i h = stb::histogram(img);                              // 256 x 1 x channels counts (one bin for each level)
 //
-// On 8-bit data the result is exact integer arithmetic; on floats the order of the operations is fixed, so
+// On integer data up to 16 bits the result is exact integer arithmetic; on floats the order of the operations is fixed, so
 // the same call gives the same bits on every number of threads (stb::set_threads).
 
+#include <cstdint>
+#include <limits>
 #include <type_traits>
 
 #include "stb/export.hpp"
@@ -52,52 +55,69 @@ STB_API tone_mode tone_mode_from_name(std::string_view name);
 
 // ------------------------------------------------------------------------------------------- histograms
 
-// How many values of each level there are, one channel of the result for each channel of src (alpha
-// included): a 256 x 1 x channels mat32i, (level, 0, channel). An empty src gives an empty mat32i. Throws
-// invalid_argument for more than 2^31 - 1 cells.
-STB_API mat32i histogram(const mat8u& src);
+namespace detail {
+template <class T>
+STB_API mat32i histogram_mat(const mat<T>& src, int bins);
 
-// The same for floats: `bins` equal bins over [0, 1] (the last one includes 1) and a bins x 1 x channels
-// result. Values outside [0, 1] count in the first or last bin, NaNs are not counted. Throws
-// invalid_argument for bins below 1 or above 65536.
-STB_API mat32i histogram(const mat32f& src, int bins = 256);
+// One bin for every level of an integer type, at most 65536 of them (256 on 8 bits, 65536 on 16 and 32 bits); 256 for floats.
+template <class T>
+constexpr int default_histogram_bins() {
+    if constexpr (std::is_floating_point_v<T>) return 256;
+    else return std::numeric_limits<T>::digits >= 16 ? 65536 : (1 << std::numeric_limits<T>::digits);
+}
+}  // namespace detail
 
-// The same for the other unsigned pixels (16 and 32 bits): a level is read as level / max, so `bins` equal bins over the whole range of
-// the type (the last one includes max), as for floats. With bins = 65536 on 16 bits every level has a bin of its own.
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat32i histogram(const mat<T>& src, int bins = 256) {
-    return histogram(cast<float>(src), bins);
+// How many values of each bin there are, one channel of the result for each channel of src (alpha included): a bins x 1 x channels
+// mat32i, (bin, 0, channel). A pixel is read as value / max (0 to 1, the same for every type), and `bins` equal bins cover that
+// range: the last one includes the maximum. An integer level goes to bin floor(level * bins / 2^digits) in integer arithmetic, so
+// with the default (one bin for each level, up to 65536 bins) bin i holds level i, and a 32-bit value is counted by its top 16
+// bits. Floats: values outside [0, 1] count in the first or last bin, NaNs are not counted. An empty src gives an empty mat32i.
+// Throws invalid_argument for bins below 1 or above 65536, and for more than 2^31 - 1 values.
+template <class M>
+traits::if_pixel_t<M, mat32i> histogram(const M& src, int bins = detail::default_histogram_bins<traits::mat_value_t<M>>()) {
+    return detail::histogram_mat<traits::mat_value_t<M>>(src, bins);
 }
 
-// ----------------------------------------------------------------------------------- look-up tables (8-bit)
+// ----------------------------------------------------------------------------------------------- look-up tables
 
-// A 256 x 1 x 1 table of 255 * (i / 255) ^ (1 / g), rounded: g above 1 brightens, below 1 darkens.
+// The tables have one entry for each level of the type T (256 for std::uint8_t, 65536 for std::uint16_t): a width x 1 x 1 mat<T>.
+
+// A table of max * (i / max) ^ (1 / g), rounded: g above 1 brightens, below 1 darkens.
 // Throws invalid_argument unless g is a positive finite number.
-STB_API mat8u gamma_lut(float g);
+template <class T = std::uint8_t>
+STB_API std::enable_if_t<traits::is_tabled_pixel_v<T>, mat<T>> gamma_lut(float g);
 
-// A 256 x 1 x 1 table of the levels adjustment of an image editor: the input range [in_black, in_white] is
+// A table of the levels adjustment of an image editor: the input range [in_black, in_white] is
 // stretched to [0, 1] (and clamped), raised to 1 / g, then mapped to [out_black, out_white]. All
 // levels are fractions of the full range (0.1 is 25.5 of 255). Throws invalid_argument unless
 // 0 <= in_black < in_white <= 1, 0 <= out_black, out_white <= 1 and g is a positive finite number.
-STB_API mat8u levels_lut(float in_black, float in_white, float g = 1.0f, float out_black = 0.0f,
-                         float out_white = 1.0f);
+template <class T = std::uint8_t>
+STB_API std::enable_if_t<traits::is_tabled_pixel_v<T>, mat<T>> levels_lut(float in_black, float in_white, float g = 1.0f,
+                                                                          float out_black = 0.0f, float out_white = 1.0f);
 
 // src with every value v replaced by the table's entry v. A lut with one channel is used for all channels of
 // src (alpha too: this is plain arithmetic on the numbers, nothing here knows what a channel is), a lut with
-// as many channels as src has one table for each. The lut is 256 x 1. Throws invalid_argument for another
-// shape.
+// as many channels as src has one table for each. The lut is `levels` x 1 (256 for 8 bits, 65536 for 16 bits). Throws
+// invalid_argument for another shape.
 STB_API image8u apply_lut(const mat8u& src, const mat8u& lut);
+STB_API mat<std::uint16_t> apply_lut(const mat<std::uint16_t>& src, const mat<std::uint16_t>& lut);
 
 // ------------------------------------------------------------------------------------------- adjustments
 //
 // The work is done by the *_inplace functions, which are templates on the element type that libstb has built for
-// std::uint8_t and for float only (an image8u is a mat<std::uint8_t>, so it goes to the first; a mat of any other
-// element type does not compile). The forms that return an image are thin wrappers over them.
+// std::uint8_t, std::uint16_t and float (an image8u is a mat<std::uint8_t>, so it goes to the first); a 32-bit mat goes through
+// float (below) and a mat of any other element type does not compile. The forms that return an image are thin wrappers over them.
+
+namespace detail {
+// The element types the tone functions are compiled for: the tabled integers (8 and 16 bits) and float.
+template <class T>
+using tone_t = std::enable_if_t<traits::is_tabled_pixel_v<T> || std::is_same_v<T, float>, void>;
+}  // namespace detail
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> equalize_inplace_mat(mat<T>& img, tone_mode mode);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+STB_API tone_t<T> equalize_inplace_mat(mat<T>& img, tone_mode mode);
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void equalize_inplace_mat(mat<T>& img, tone_mode mode) {
     via_float_inplace(img, [&](mat32f& f) { equalize_inplace_mat<float>(f, mode); });
 }
@@ -124,8 +144,8 @@ traits::if_pixel_t<M> equalize(const M& src, tone_mode mode = tone_mode::luma) {
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> auto_contrast_inplace_mat(mat<T>& img, float cutoff_percent, tone_mode mode);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+STB_API tone_t<T> auto_contrast_inplace_mat(mat<T>& img, float cutoff_percent, tone_mode mode);
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void auto_contrast_inplace_mat(mat<T>& img, float cutoff_percent, tone_mode mode) {
     via_float_inplace(img, [&](mat32f& f) { auto_contrast_inplace_mat<float>(f, cutoff_percent, mode); });
 }
@@ -154,9 +174,9 @@ traits::if_pixel_t<M> auto_contrast(const M& src, float cutoff_percent = 0.0f, t
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> match_histogram_inplace_mat(mat<T>& img, const mat<T>& reference,
+STB_API tone_t<T> match_histogram_inplace_mat(mat<T>& img, const mat<T>& reference,
                                                                      tone_mode mode);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void match_histogram_inplace_mat(mat<T>& img, const mat<T>& reference, tone_mode mode) {
     via_float_inplace(img, [&](mat32f& f) { match_histogram_inplace_mat<float>(f, cast<float>(reference), mode); });
 }
@@ -186,9 +206,9 @@ traits::if_pixel_t<M> match_histogram(const M& src, const mat<traits::mat_value_
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> clahe_inplace_mat(mat<T>& img, float clip_limit, int tiles_x, int tiles_y,
+STB_API tone_t<T> clahe_inplace_mat(mat<T>& img, float clip_limit, int tiles_x, int tiles_y,
                                                            tone_mode mode);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void clahe_inplace_mat(mat<T>& img, float clip_limit, int tiles_x, int tiles_y, tone_mode mode) {
     via_float_inplace(img, [&](mat32f& f) { clahe_inplace_mat<float>(f, clip_limit, tiles_x, tiles_y, mode); });
 }
@@ -222,8 +242,8 @@ traits::if_pixel_t<M> clahe(const M& src, float clip_limit = 2.0f, int tiles_x =
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> gamma_inplace_mat(mat<T>& img, float g);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+STB_API tone_t<T> gamma_inplace_mat(mat<T>& img, float g);
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void gamma_inplace_mat(mat<T>& img, float g) {
     via_float_inplace(img, [&](mat32f& f) { gamma_inplace_mat<float>(f, g); });
 }
@@ -249,9 +269,9 @@ traits::if_pixel_t<M> gamma(const M& src, float g) {
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> levels_inplace_mat(mat<T>& img, float in_black, float in_white, float g,
+STB_API tone_t<T> levels_inplace_mat(mat<T>& img, float in_black, float in_white, float g,
                                                             float out_black, float out_white);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+template <class T, class = std::enable_if_t<traits::is_continuous_pixel_v<T>>>
 void levels_inplace_mat(mat<T>& img, float in_black, float in_white, float g, float out_black, float out_white) {
     via_float_inplace(img, [&](mat32f& f) { levels_inplace_mat<float>(f, in_black, in_white, g, out_black, out_white); });
 }

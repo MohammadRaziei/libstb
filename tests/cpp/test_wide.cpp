@@ -239,8 +239,9 @@ UTEST(libstb_wide_tests, test_the_histogram_of_a_wide_image_has_equal_bins_over_
     EXPECT_EQ(two.width(), 2);
     EXPECT_EQ(two.row(0)[0], 4 * h);  // 0 and 32767 (just below the middle)
     EXPECT_EQ(two.row(0)[1], 4 * h);  // 32768 and 65535 (the last bin holds the maximum)
-    const stb::mat32i all = stb::histogram(m);
+    const stb::mat32i all = stb::histogram(m, 256);
     EXPECT_EQ(all.width(), 256);
+    EXPECT_EQ(stb::histogram(m).width(), 65536);  // the default: a bin for every level
     EXPECT_EQ(all.row(0)[0], 2 * h);
     EXPECT_EQ(all.row(0)[255], 2 * h);
     // a bin for every level of 16 bits
@@ -251,7 +252,7 @@ UTEST(libstb_wide_tests, test_the_histogram_of_a_wide_image_has_equal_bins_over_
     EXPECT_EQ(exact.row(0)[1234], 6);
     EXPECT_EQ(exact.row(0)[1233], 0);
     // the same number of values as the picture has, per channel
-    const stb::mat32i rgb = stb::histogram(widen<std::uint32_t>(make_picture(21, 13, 3)));
+    const stb::mat32i rgb = stb::histogram(widen<std::uint32_t>(make_picture(21, 13, 3)), 256);
     EXPECT_EQ(rgb.channels(), 3);
     for (int c = 0; c < 3; ++c) {
         int total = 0;
@@ -278,4 +279,53 @@ UTEST(libstb_wide_tests, test_the_metrics_of_wide_images_are_those_of_the_8_bit_
     EXPECT_TRUE(std::isinf(stb::psnr(a16, a16)));
     ASSERT_THROWS(stb::mae(a16, widen<std::uint16_t>(make_picture(31, 32, 3))), std::invalid_argument);
     ASSERT_THROWS(stb::ssim(widen<std::uint16_t>(make_picture(8, 8, 1)), widen<std::uint16_t>(make_picture(8, 8, 1))), std::invalid_argument);
+}
+
+UTEST(libstb_wide_tests, test_a_16_bit_image_is_equalized_with_a_table_of_its_own_levels) {
+    // three levels of 16 bits, each used as often: the cumulative histogram scaled to the whole range gives exactly 0, 32768 and 65535
+    // ((cum - cdf_min) * 65535 + span / 2) / span: the same formula as for 8 bits with the max of the type, not a 256-bin float map
+    stb::mat<std::uint16_t> m(6, 1, 1);
+    const std::uint16_t levels[6] = {1000, 1000, 2000, 2000, 3000, 3000};
+    for (int x = 0; x < 6; ++x) m.row(0)[x] = levels[x];
+    const stb::mat<std::uint16_t> e = stb::equalize(m);
+    EXPECT_EQ(e.row(0)[0], 0);
+    EXPECT_EQ(e.row(0)[2], 32768);
+    EXPECT_EQ(e.row(0)[4], 65535);
+    // and a flat picture is left as it is
+    stb::mat<std::uint16_t> flat(4, 2, 1);
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 4; ++x) flat.row(y)[x] = 777;
+    EXPECT_EQ(stb::equalize(flat).row(1)[3], 777);
+}
+
+UTEST(libstb_wide_tests, test_the_tables_of_a_16_bit_type_have_65536_entries) {
+    const stb::mat<std::uint16_t> id = stb::gamma_lut<std::uint16_t>(1.0f);
+    EXPECT_EQ(id.width(), 65536);
+    EXPECT_EQ(id.row(0)[0], 0);
+    EXPECT_EQ(id.row(0)[40000], 40000);
+    EXPECT_EQ(id.row(0)[65535], 65535);
+    const stb::mat<std::uint16_t> bright = stb::gamma_lut<std::uint16_t>(2.0f);  // 65535 * sqrt(i / 65535)
+    EXPECT_EQ(bright.row(0)[16384], 32768);
+    EXPECT_EQ(stb::gamma_lut(2.0f).width(), 256);  // the 8-bit one is what a call without a type gives
+    // a table applied to a picture
+    stb::mat<std::uint16_t> m(3, 1, 1);
+    m.row(0)[0] = 0;
+    m.row(0)[1] = 16384;
+    m.row(0)[2] = 65535;
+    const stb::mat<std::uint16_t> out = stb::apply_lut(m, bright);
+    EXPECT_EQ(out.row(0)[1], 32768);
+    EXPECT_EQ(out.row(0)[2], 65535);
+    ASSERT_THROWS(stb::apply_lut(m, stb::mat<std::uint16_t>(256, 1, 1)), std::invalid_argument);
+}
+
+UTEST(libstb_wide_tests, test_clahe_of_a_16_bit_image_is_the_8_bit_one_whatever_the_depth) {
+    // 256 bins on every depth: clip_limit means the same, so a widened picture gives the 8-bit answer. They differ by a few levels
+    // only: the 8-bit table has an entry for each level, the others interpolate between the bin edges (as floats do)
+    for (const int channels : {1, 3}) {
+        const mat8u src = make_picture(48, 40, channels);
+        const mat8u expected = stb::clahe(src, 3.0f, 4, 4);
+        EXPECT_LE(largest_difference(expected, narrow(stb::clahe(widen<std::uint16_t>(src), 3.0f, 4, 4))), 8);
+        EXPECT_LE(largest_difference(expected, narrow(stb::clahe(widen<std::uint32_t>(src), 3.0f, 4, 4))), 8);
+        EXPECT_GT(largest_difference(src, expected), 20);  // and the picture does change
+    }
 }
