@@ -1,12 +1,15 @@
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <type_traits>
 #include <vector>
 
 #include "conftest.hpp"
 #include "stb/colorspace.hpp"
 #include "stb/filter.hpp"
+#include "stb/metrics.hpp"
 #include "stb/morphology.hpp"
 #include "stb/threshold.hpp"
 #include "stb/tone.hpp"
@@ -51,6 +54,40 @@ int largest_difference(const mat8u& a, const mat8u& b) {
     if (a.width() != b.width() || a.height() != b.height() || a.channels() != b.channels()) return 1000;
     int worst = 0;
     for (std::size_t i = 0; i < a.size(); ++i) worst = std::max(worst, std::abs(int(a.data()[i]) - int(b.data()[i])));
+    return worst;
+}
+
+// the 8-bit answer and the answer of the same picture widened to T (and brought back to 8 bits): the largest difference in levels
+template <class T, class F8, class FW>
+int difference_from_8_bit(const mat8u& src, F8 f8, FW fw) {
+    const mat8u expected = f8(src);
+    const mat8u got = narrow(fw(widen<T>(src)));
+    return largest_difference(expected, got);
+}
+
+float largest_gradient_difference(const stb::gradients& a, const stb::gradients& b) {
+    float worst = 0.0f;
+    if (a.dx.size() != b.dx.size() || a.dy.size() != b.dy.size()) return 1e9f;
+    for (std::size_t i = 0; i < a.dx.size(); ++i) worst = std::max(worst, std::fabs(a.dx.data()[i] - b.dx.data()[i]));
+    for (std::size_t i = 0; i < a.dy.size(); ++i) worst = std::max(worst, std::fabs(a.dy.data()[i] - b.dy.data()[i]));
+    return worst;
+}
+
+// all the filters of filter.hpp: each gives the largest difference (in 8-bit levels) between the 8-bit run and the run on T
+template <class T>
+int worst_filter_difference(const mat8u& src) {
+    const stb::mat32f sharpen = {{0, -1, 0}, {-1, 5, -1}, {0, -1, 0}};
+    const stb::mat32f row = stb::gaussian_kernel(1.2f);
+    const stb::mat32f col = stb::gaussian_kernel(0.8f);
+    int worst = 0;
+    worst = std::max(worst, difference_from_8_bit<T>(src, [&](const auto& m) { return stb::convolve(m, sharpen); }, [&](const auto& m) { return stb::convolve(m, sharpen); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [&](const auto& m) { return stb::convolve(m, row, col); }, [&](const auto& m) { return stb::convolve(m, row, col); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::gaussian_blur(m, 1.5f); }, [](const auto& m) { return stb::gaussian_blur(m, 1.5f); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::box_blur(m, 2); }, [](const auto& m) { return stb::box_blur(m, 2); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::median_filter(m, 2); }, [](const auto& m) { return stb::median_filter(m, 2); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::bilateral_filter(m, 3, 2.0f, 0.1f); }, [](const auto& m) { return stb::bilateral_filter(m, 3, 2.0f, 0.1f); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::guided_filter(m, 2, 1e-3f); }, [](const auto& m) { return stb::guided_filter(m, 2, 1e-3f); }));
+    worst = std::max(worst, difference_from_8_bit<T>(src, [](const auto& m) { return stb::guided_filter(m, m, 2, 1e-3f); }, [](const auto& m) { return stb::guided_filter(m, m, 2, 1e-3f); }));
     return worst;
 }
 
@@ -166,4 +203,79 @@ UTEST(libstb_wide_tests, test_a_wide_image_is_warped_like_an_8_bit_one) {
     const mat8u smooth = stb::warp_affine(src, stb::matrix::rotation(0.2f), 0, 0, stb::interpolation_method::bilinear);
     const mat8u smooth16 = narrow(stb::warp_affine(widen<std::uint16_t>(src), stb::matrix::rotation(0.2f), 0, 0, stb::interpolation_method::bilinear));
     EXPECT_LE(largest_difference(smooth, smooth16), 1);
+}
+
+UTEST(libstb_wide_tests, test_the_filters_of_a_wide_image_agree_with_the_8_bit_ones_to_a_level) {
+    static_assert(std::is_same_v<decltype(stb::gaussian_blur(std::declval<const stb::mat<std::uint16_t>&>(), 1.0f)), stb::mat<std::uint16_t>>);
+    static_assert(std::is_same_v<decltype(stb::median_filter(std::declval<const stb::mat<std::uint32_t>&>(), 1)), stb::mat<std::uint32_t>>);
+    static_assert(std::is_same_v<decltype(stb::sobel(std::declval<const stb::mat<std::uint16_t>&>())), stb::gradients>);
+    for (const int channels : {1, 3}) {
+        const mat8u src = make_picture(33, 27, channels);
+        EXPECT_LE(worst_filter_difference<std::uint16_t>(src), 1);
+        EXPECT_LE(worst_filter_difference<std::uint32_t>(src), 1);
+    }
+}
+
+UTEST(libstb_wide_tests, test_sobel_and_scharr_of_a_wide_image_are_the_float_gradients) {
+    const mat8u src = make_picture(33, 27, 3);
+    EXPECT_LT(largest_gradient_difference(stb::sobel(src), stb::sobel(widen<std::uint16_t>(src))), 1e-3f);
+    EXPECT_LT(largest_gradient_difference(stb::sobel(src), stb::sobel(widen<std::uint32_t>(src))), 1e-3f);
+    EXPECT_LT(largest_gradient_difference(stb::scharr(src), stb::scharr(widen<std::uint16_t>(src))), 1e-3f);
+    EXPECT_LT(largest_gradient_difference(stb::scharr(src), stb::scharr(widen<std::uint32_t>(src))), 1e-3f);
+    // a step of one whole range gives the same number as on floats (4 for sobel, 16 for scharr)
+    stb::mat<std::uint16_t> step(6, 3, 1);
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 6; ++x) step.row(y)[x] = x < 3 ? std::uint16_t(0) : std::numeric_limits<std::uint16_t>::max();
+    EXPECT_NEAR(stb::sobel(step).dx.row(1)[3], 4.0f, 1e-4f);
+    EXPECT_NEAR(stb::scharr(step).dx.row(1)[3], 16.0f, 1e-4f);
+}
+
+UTEST(libstb_wide_tests, test_the_histogram_of_a_wide_image_has_equal_bins_over_the_range_of_the_type) {
+    constexpr int w = 8, h = 4;
+    stb::mat<std::uint16_t> m(w, h, 1);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) m.row(y)[x] = std::uint16_t(x < 2 ? 0 : x < 4 ? 32767 : x < 6 ? 32768 : 65535);
+    const stb::mat32i two = stb::histogram(m, 2);
+    EXPECT_EQ(two.width(), 2);
+    EXPECT_EQ(two.row(0)[0], 4 * h);  // 0 and 32767 (just below the middle)
+    EXPECT_EQ(two.row(0)[1], 4 * h);  // 32768 and 65535 (the last bin holds the maximum)
+    const stb::mat32i all = stb::histogram(m);
+    EXPECT_EQ(all.width(), 256);
+    EXPECT_EQ(all.row(0)[0], 2 * h);
+    EXPECT_EQ(all.row(0)[255], 2 * h);
+    // a bin for every level of 16 bits
+    stb::mat<std::uint16_t> one(3, 2, 1);
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 3; ++x) one.row(y)[x] = 1234;
+    const stb::mat32i exact = stb::histogram(one, 65536);
+    EXPECT_EQ(exact.row(0)[1234], 6);
+    EXPECT_EQ(exact.row(0)[1233], 0);
+    // the same number of values as the picture has, per channel
+    const stb::mat32i rgb = stb::histogram(widen<std::uint32_t>(make_picture(21, 13, 3)));
+    EXPECT_EQ(rgb.channels(), 3);
+    for (int c = 0; c < 3; ++c) {
+        int total = 0;
+        for (int i = 0; i < rgb.width(); ++i) total += rgb.row(0)[i * 3 + c];
+        EXPECT_EQ(total, 21 * 13);
+    }
+}
+
+UTEST(libstb_wide_tests, test_the_metrics_of_wide_images_are_those_of_the_8_bit_ones_in_units_of_the_range) {
+    const mat8u a = make_picture(32, 32, 3);
+    const mat8u b = mat8u(stb::gaussian_blur(a, 1.0f));
+    const stb::mat<std::uint16_t> a16 = widen<std::uint16_t>(a), b16 = widen<std::uint16_t>(b);
+    const stb::mat<std::uint32_t> a32 = widen<std::uint32_t>(a), b32 = widen<std::uint32_t>(b);
+    EXPECT_NEAR(stb::mae(a16, b16) * 255.0, stb::mae(a, b), 1e-3);
+    EXPECT_NEAR(stb::mae(a32, b32) * 255.0, stb::mae(a, b), 1e-3);
+    EXPECT_NEAR(stb::mse(a16, b16) * 255.0 * 255.0, stb::mse(a, b), 1e-2);
+    EXPECT_NEAR(stb::psnr(a16, b16), stb::psnr(a, b), 1e-2);
+    EXPECT_NEAR(stb::psnr(a32, b32), stb::psnr(a, b), 1e-2);
+    EXPECT_NEAR(stb::ssim(a16, b16), stb::ssim(a, b), 1e-3);
+    EXPECT_NEAR(stb::ssim(a32, b32), stb::ssim(a, b), 1e-3);
+    const stb::mat32f map = stb::ssim_map(a16, b16);
+    EXPECT_EQ(map.width(), 22);
+    EXPECT_EQ(map.height(), 22);
+    EXPECT_TRUE(std::isinf(stb::psnr(a16, a16)));
+    ASSERT_THROWS(stb::mae(a16, widen<std::uint16_t>(make_picture(31, 32, 3))), std::invalid_argument);
+    ASSERT_THROWS(stb::ssim(widen<std::uint16_t>(make_picture(8, 8, 1)), widen<std::uint16_t>(make_picture(8, 8, 1))), std::invalid_argument);
 }

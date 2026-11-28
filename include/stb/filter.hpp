@@ -1,7 +1,8 @@
 #pragma once
 
 // Filters: convolution, blurs, gradients, the median, sharpening and pixelizing. They work on 8-bit data (mat8u, so image8u too) and on
-// floats (mat32f, which is image32f); an 8-bit input gives an image8u, a float one gives a mat32f. Every
+// floats (mat32f, which is image32f); an 8-bit input gives an image8u, a float one gives a mat32f. A 16 or 32 bits mat<T> is accepted too and
+// gives a mat<T> (through float, see the section on the other unsigned pixels). Every
 // filter is applied to each channel on its own, returns a new array of the same size and channels, and
 // uses all the cores when the work is big enough (stb::set_threads), with the same result on every
 // number of threads and on every SIMD backend (stb::set_simd).
@@ -113,6 +114,51 @@ STB_API mat32f guided_filter(const mat32f& src, int radius, float eps, edge_mode
 STB_API mat32f guided_filter(const mat32f& src, const mat32f& guide, int radius, float eps, edge_mode edge = edge_mode::clamp);
 STB_API image8u guided_filter(const mat8u& src, int radius, float eps, edge_mode edge = edge_mode::clamp);
 STB_API image8u guided_filter(const mat8u& src, const mat8u& guide, int radius, float eps, edge_mode edge = edge_mode::clamp);
+
+// ---- the same filters for the other unsigned pixels (16 and 32 bits, see traits::is_emulated_pixel_v): the picture is read as
+// value / max, goes through the float filter above and comes back as a mat<T> with the rounding and clamping of the type (cast).
+// The arguments, the edge modes and the errors are those of the float filter; sobel() and scharr() give floats, as they do for
+// 8 bits. For 32 bits the float has 24 bits of mantissa, so the result is exact only to that precision.
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> convolve(const mat<T>& src, const mat32f& kernel, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return convolve(f, kernel, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> convolve(const mat<T>& src, const mat32f& row_kernel, const mat32f& col_kernel, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return convolve(f, row_kernel, col_kernel, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> gaussian_blur(const mat<T>& src, float sigma, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return gaussian_blur(f, sigma, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> box_blur(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return box_blur(f, radius, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+gradients sobel(const mat<T>& src, edge_mode edge = edge_mode::clamp) {
+    return sobel(cast<float>(src), edge);
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+gradients scharr(const mat<T>& src, edge_mode edge = edge_mode::clamp) {
+    return scharr(cast<float>(src), edge);
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return median_filter(f, radius, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> bilateral_filter(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return bilateral_filter(f, radius, sigma_space, sigma_range, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> guided_filter(const mat<T>& src, int radius, float eps, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return guided_filter(f, radius, eps, edge); });
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat<T> guided_filter(const mat<T>& src, const mat<T>& guide, int radius, float eps, edge_mode edge = edge_mode::clamp) {
+    return detail::via_float(src, [&](const mat32f& f) { return guided_filter(f, cast<float>(guide), radius, eps, edge); });
+}
 
 // The functions below take an image (1 to 4 channels: gray, gray + alpha, RGB, RGBA) and give back what they were
 // given (see tone.hpp for the three forms and the rules). The alpha channel is never changed. Floats are read as 0 to 1.

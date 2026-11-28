@@ -14,6 +14,8 @@
 // bits the sums are exact integers; on floats they are added in double in a fixed order, so the same call gives the
 // same bits on every number of threads (stb::set_threads) and on every SIMD backend.
 
+#include <type_traits>
+
 #include "stb/export.hpp"
 #include "stb/image.hpp"
 #include "stb/mat.hpp"
@@ -41,5 +43,28 @@ STB_API mat32f ssim_map(const mat8u& a, const mat8u& b);
 STB_API mat32f ssim_map(const mat32f& a, const mat32f& b);
 STB_API double ssim(const mat8u& a, const mat8u& b);
 STB_API double ssim(const mat32f& a, const mat32f& b);
+
+// ---- the other unsigned pixels (16 and 32 bits): both pictures are read as value / max, so the results are those of the floats
+// (mae and mse in value units, the peak of psnr is 1, which is max for the type). Same checks and the same exceptions.
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+double mae(const mat<T>& a, const mat<T>& b) {
+    return mae(cast<float>(a), cast<float>(b));
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+double mse(const mat<T>& a, const mat<T>& b) {
+    return mse(cast<float>(a), cast<float>(b));
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+double psnr(const mat<T>& a, const mat<T>& b) {
+    return psnr(cast<float>(a), cast<float>(b));
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat32f ssim_map(const mat<T>& a, const mat<T>& b) {
+    return ssim_map(cast<float>(a), cast<float>(b));
+}
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+double ssim(const mat<T>& a, const mat<T>& b) {
+    return ssim(cast<float>(a), cast<float>(b));
+}
 
 }  // namespace stb

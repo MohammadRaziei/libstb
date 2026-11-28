@@ -62,6 +62,13 @@ STB_API mat32i histogram(const mat8u& src);
 // invalid_argument for bins below 1 or above 65536.
 STB_API mat32i histogram(const mat32f& src, int bins = 256);
 
+// The same for the other unsigned pixels (16 and 32 bits): a level is read as level / max, so `bins` equal bins over the whole range of
+// the type (the last one includes max), as for floats. With bins = 65536 on 16 bits every level has a bin of its own.
+template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
+mat32i histogram(const mat<T>& src, int bins = 256) {
+    return histogram(cast<float>(src), bins);
+}
+
 // ----------------------------------------------------------------------------------- look-up tables (8-bit)
 
 // A 256 x 1 x 1 table of 255 * (i / 255) ^ (1 / g), rounded: g above 1 brightens, below 1 darkens.
