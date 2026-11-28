@@ -35,7 +35,7 @@ Decide it from what you are willing to hold in memory. The example's real pictur
 
 Fonts have the same rule: the font reader checks its bounds, but it has not been fuzzed, so only load fonts you trust.
 
-The same bound exists for compressed data: a zip bomb is a `limit_error`, not an out-of-memory. That is on the [zlib](../zlib/compress-decompress.mdx) page.
+The same bound exists for compressed data: a zip bomb is a `limit_error`, not an out-of-memory. The limits are in `stb/zlib.hpp`.
 
 ## API at a glance
 
