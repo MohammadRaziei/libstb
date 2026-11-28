@@ -1,0 +1,47 @@
+---
+id: shapes-and-colors
+title: Shapes and colors
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+The canvas draws rectangles (rounded or square), ellipses and lines. Anything more complicated is a [vector outline](vector-outlines.mdx).
+
+<Lang name="shapes-and-colors" />
+
+<Compare size={460} items={[{ src: 'img/examples/shapes-and-colors/shapes.png', label: 'out/shapes.png' }]} />
+
+## Shapes
+
+- **add_rect(x, y, w, h)** with `radius(r)` for rounded corners.
+- **add_ellipse(x, y, w, h)** fits the ellipse in the box. A circle is a square box.
+- **add_line(x1, y1, x2, y2)** draws a line. A line has a stroke and nothing to fill.
+
+A shape is filled with `fill(color)` and outlined with `stroke(width, color)`. A rectangle or an ellipse with only a stroke says `no_fill()`. The edges are smooth: a pixel the edge half covers gets half the color.
+
+## Colors
+
+A color is written in any of these ways, and an alpha, where there is one, makes it translucent:
+
+| Form | Example |
+| --- | --- |
+| a CSS name | `"tomato"`, `"white"`, `"rebeccapurple"` |
+| `#rrggbb` or `#rgb` | `"#2a9d8f"`, `"#f90"` |
+| red, green, blue | <Only lang="python">`(29, 53, 87)`</Only><Only lang="cpp">`stb::color(29, 53, 87)`</Only> |
+| red, green, blue, alpha | <Only lang="python">`(230, 57, 70, 128)`</Only><Only lang="cpp">`stb::color(230, 57, 70, 128)`</Only> |
+
+The last square in the first row is translucent, so the background shows through it.
+
+<Only lang="python">A single number is a gray, and the same color forms work everywhere a color is taken: `draw_text`, `Image.fill`, `blend` backgrounds and the vector calls.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Fill', '`item.fill(color)`, `item.no_fill()`', '`item.fill(color)`, `item.no_fill()`'],
+  ['Stroke', '`item.stroke(width, color)`', '`item.stroke(width, color)`'],
+  ['Rounded corners', '`rect.radius(px)`', '`rect.radius(px)`'],
+  ['A color', '`"tomato"`, `"#2a9d8f"`, `(r, g, b)`, `(r, g, b, a)`', '`stb::color("tomato")`, `stb::color("#2a9d8f")`, `stb::color(r, g, b)`, `stb::color(r, g, b, a)`'],
+]} />

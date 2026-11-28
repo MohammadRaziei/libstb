@@ -1,0 +1,21 @@
+---
+id: quickstart
+title: Quick start
+---
+
+import Lang from '@site/src/components/Lang';
+import Compare from '@site/src/components/Compare';
+
+Open a picture, make a thumbnail, write it. Everything else in libstb follows the same shape: a function takes an image and returns a new one, and the image you passed in is not changed.
+
+<Lang name="quickstart" />
+
+<Compare size={128} items={[{ src: 'img/examples/quickstart/thumbnail.jpg', label: 'out/thumbnail.jpg' }]} />
+
+`Image.open` finds the format from the bytes of the file, not from its name. `thumbnail` never enlarges: a picture that already fits in the box comes back at its own size. `write_jpg` takes a quality from 1 to 100.
+
+## Where next
+
+- [Open and inspect](image/open-and-inspect.mdx) shows how to read the header without decoding, and how to ask for another channel count.
+- [Resize](image/resize.mdx) explains the filters.
+- [Canvas basics](canvas/canvas-basics.mdx) draws text and shapes on a picture.

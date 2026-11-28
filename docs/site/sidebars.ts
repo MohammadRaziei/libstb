@@ -4,10 +4,29 @@ const sidebars: SidebarsConfig = {
   main: [
     'intro',
     'install',
+    'quickstart',
     {
       type: 'category',
       label: 'Image',
-      items: ['image/resize'],
+      items: [
+        'image/open-and-inspect',
+        'image/encode-formats',
+        'image/resize',
+        'image/geometry',
+        'image/channels-and-alpha',
+        'image/exif-orientation',
+        'image/untrusted-input',
+      ],
+    },
+    {
+      type: 'category',
+      label: 'Font',
+      items: ['font/render-text', 'font/persian-and-arabic', 'font/glyphs-and-shaping', 'font/text-size', 'font/subsetting'],
+    },
+    {
+      type: 'category',
+      label: 'Canvas',
+      items: ['canvas/canvas-basics', 'canvas/shapes-and-colors', 'canvas/blending-and-masks', 'canvas/vector-outlines'],
     },
     {
       type: 'category',

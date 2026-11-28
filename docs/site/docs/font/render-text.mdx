@@ -1,0 +1,51 @@
+---
+id: render-text
+title: Render text
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+libstb reads TrueType and OpenType (CFF) fonts itself, so text needs no system library and no font installed on the machine: you give it the font file. The example uses Vazirmatn, which has Latin, Persian and Arabic letters (SIL Open Font License 1.1, in `data/fonts/`).
+
+<Lang name="render-text" />
+
+<Compare size={300} items={[
+  { src: 'img/examples/render-text/labeled.png', label: 'draw_text, four times' },
+  { src: 'img/examples/render-text/coverage.png', label: 'render(): coverage bitmap' },
+  { src: 'img/examples/render-text/atlas.png', label: 'make_atlas()' },
+]} />
+
+## Size
+
+The size you pass is the pixel height of the text, from the bottom of the lowest letter's descent to the top of the highest ascent, not a point size. `metrics(size)` gives the ascent, the descent and the line gap in pixels for it, `advance` the width one character takes, `kerning` the adjustment between two characters (usually negative or zero), and `measure` the box of a whole text. Lines are split on `\n`.
+
+## Drawing
+
+`draw_text` puts a text on a copy of an image and returns the copy. The position `(x, y)` is the top-left of the text box. With the alignment `center` or `right`, `x` is instead the middle or the right edge of every line. The color is a name (`"white"`), a hex string, or a number for each channel, and its alpha is honoured, so translucent text works. The text may hang over the edges and is clipped.
+
+<Only lang="cpp">`draw_text_in_place` changes the image it is given, with no copy, for a loop over many labels.</Only>
+
+## Bitmaps
+
+`render` returns the text as a one-channel coverage image (255 where the letter is solid, 0 where it is not, and in between at the edges). Use it as a mask with your own colors, a gradient or a texture. `render_glyph` does the same for one character, and `make_atlas` packs many characters into one sheet and gives you the table of where each one is, which is what a game or a GPU text renderer needs.
+
+## A font you do not trust
+
+The font reader checks its bounds, but it has not been fuzzed. Load fonts you trust, the way you would for any native font library.
+
+## API at a glance
+
+<Differ rows={[
+  ['Open a font', '`stb.Font.open(path_or_bytes, index=0)`', '`stb::font::open(path, index)`, `stb::font::from_memory(bytes)`'],
+  ['Metrics for a size', '`font.metrics(px)`', '`font.metrics(px)`'],
+  ['Width of one character', '`font.advance("A", px)`', '`font.advance(U\'A\', px)`'],
+  ['Kerning', '`font.kerning("A", "V", px)`', '`font.kerning(U\'A\', U\'V\', px)`'],
+  ['Measure a text', '`font.measure(text, px)`', '`font.measure(text, px)`'],
+  ['Draw on an image', '`img.draw_text(text, font, px, x, y, color=, align=)`', '`font.draw_text(img, text, px, x, y, color, align)`'],
+  ['Coverage bitmap', '`font.render(text, px).bitmap`', '`font.render(text, px).bitmap`'],
+  ['One glyph', '`font.render_glyph("A", px)`', '`font.render_glyph(U\'A\', px)`'],
+  ['Glyph sheet', '`font.make_atlas("ABC", px, w, h)`, `atlas["A"]`', '`font.make_atlas(U"ABC", px, w, h)`, `atlas.find(U\'A\')`'],
+]} />

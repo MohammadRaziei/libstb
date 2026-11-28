@@ -1,0 +1,61 @@
+---
+id: blending-and-masks
+title: Blending and masks
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+`blend` puts one image over another. Three things decide what you see: how the **colors** mix (the blend mode), how much of the overlay shows (its alpha, the opacity and a mask), and how the **alpha** is shared with what is below (the Porter-Duff operator).
+
+<Lang name="blending-and-masks" />
+
+<Compare size={720} items={[{ src: 'img/examples/blending-and-masks/modes.png', label: 'normal, multiply, screen, overlay, difference, luminosity' }]} />
+
+<Compare size={220} items={[
+  { src: 'img/examples/blending-and-masks/half.png', label: 'opacity 0.5' },
+  { src: 'img/examples/blending-and-masks/faded.png', label: 'through a mask' },
+  { src: 'img/examples/blending-and-masks/cutout.png', label: 'destination_out' },
+  { src: 'img/examples/blending-and-masks/canvas_images.png', label: 'on a canvas' },
+]} />
+
+## Blend modes
+
+These are the modes of the W3C compositing specification, the ones Photoshop and CSS call by the same names, with underscores instead of hyphens. The first nine work on each color channel by itself:
+
+| Mode | What it does |
+| --- | --- |
+| `normal` | the overlay replaces what is below (the usual "over") |
+| `multiply` | darkens; white changes nothing |
+| `screen` | lightens; black changes nothing |
+| `overlay` | multiply where the picture is dark, screen where it is light: contrast |
+| `darken`, `lighten` | the smaller or the larger of the two |
+| `add` | the sum, at most the maximum |
+| `difference`, `exclusion` | how far apart the two are; exclusion has less contrast |
+| `color_dodge`, `color_burn` | brighten or darken the picture by the overlay |
+| `hard_light`, `soft_light` | overlay with the roles swapped, and a gentler one |
+
+The last four mix the three channels together: `hue`, `saturation`, `color` and `luminosity` take that part of the overlay and keep the rest of the picture.
+
+## Masks
+
+A mask is a gray image of the same size as the overlay: 255 shows the overlay and 0 hides it. `with_alpha(mask)` gives a picture that mask as its alpha channel, and `alpha()` gives the alpha channel back as a gray image. The example builds a gradient with plain loops and the badge fades out from left to right.
+
+## Operators
+
+The operator says how the overlay and the pixels below share the alpha. `source_over` is the default and the usual one. `destination_out` keeps what is below only where the overlay is not, which cuts the overlay's shape out of the picture, as in the third picture. The others are `clear`, `source`, `destination`, `destination_over`, `source_in`, `destination_in`, `source_out`, `source_atop`, `destination_atop`, `exclusive_or` and `plus_lighter`. They work inside the rectangle the overlay lands on, and the pixels outside it are not touched.
+
+<Only lang="cpp">`blend` changes the image it is called on and returns it, so copy first: `photo.copy().blend(...)`.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Blend', '`base.blend(over, x, y, mode=, opacity=, op=)`, a new image', '`base.blend(over, x, y, mode, opacity, op)`, changes `base`'],
+  ['A mode', '`"multiply"`', '`stb::blend_mode::multiply`'],
+  ['An operator', '`op="destination_out"`', '`stb::composite_op::destination_out`'],
+  ['Give an alpha channel', '`img.with_alpha(mask)`', '`img.with_alpha(mask)`'],
+  ['Take the alpha channel', '`img.alpha()`', '`img.alpha()`'],
+  ['On a canvas', '`canvas.add_image(img, x, y).blend(mode).opacity(0.8)`', '`canvas.add_image(img, x, y).blend(mode).opacity(0.8f)`'],
+]} />

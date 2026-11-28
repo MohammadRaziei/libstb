@@ -28,7 +28,9 @@ It runs every example in a temporary folder and compares the pictures with what 
 2. Add `docs/<area>/<page>.mdx`, use `<Lang name="<topic>" />` for the code and `<Only lang="cpp">...</Only>` for text that applies to one language. Do not put a heading inside `<Only>`: the table of contents would list it for the other language too. End the page with an "API at a glance" section made with `<Differ rows={[...]} />`.
 3. Add the page id to `sidebars.ts`.
 
-Pictures that a page shows are the output of its example: run the example, copy the files to `static/img/<topic>/` and commit them (the `resize` page does this).
+Pictures that a page shows are the output of its example and are made in CI, not committed: `python3 scripts/prepare.py figures` (part of `all` when libstb can be imported) runs every Python example and keeps its `out/*.png|jpg` in `static/img/examples/<topic>/` and its printed text in `src/generated/outputs.json`. A page asks for `img/examples/<topic>/<name>.png`, and the test checks that the example writes it. The printed text of the main example is shown under it as Output, and the C++ example must print the same text.
+
+The README of a topic has an `Inputs:` line (`Inputs: none` for no file) naming the files of `data/images` or `data/fonts` the example reads, and, for a topic without a C++ twin, a `Python only: <why>` line.
 
 ## Add a language
 

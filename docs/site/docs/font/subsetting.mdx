@@ -1,0 +1,40 @@
+---
+id: subsetting
+title: Subsetting and embedding
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+
+A program that writes a document with its own fonts inside, such as a PDF, does not want to copy a whole font file of a megabyte to show five letters. A **subset** is a font file that holds only the glyphs the document uses. libstb makes one from a TrueType font, and tells you what the font's license says about it first.
+
+<Lang name="subsetting" />
+
+## The license
+
+The font's `OS/2` table carries a number, `fsType`, that says what the license allows when the font is put inside a document. libstb reports it and takes no decision: the program that writes the document decides what to do with it.
+
+- **installable**: no restriction;
+- **restricted**: the license forbids embedding;
+- **preview and print**: the font may be embedded so that the document can be viewed and printed, and then it is read-only;
+- **editable**: it may be embedded and the document may be edited.
+
+Two more flags say whether the font may be embedded only whole (no subsetting) and whether only its bitmaps may be embedded, not its outlines. A subset of a font whose license forbids it is for the caller to avoid.
+
+## The subset
+
+1. **Shape** the text with the original font, because the glyphs a text needs are the ones the shaper picks, not one per character (joining forms and ligatures are different glyphs).
+2. **Subset** with the list of those glyph indices. Glyph 0, the font's "no glyph" shape, and the parts of composite glyphs are added for you.
+3. **Renumber.** The glyphs are numbered again from zero, in their old order, so write the text into the document with `new_index`, the new number of each glyph.
+
+The result is a complete `.ttf` with one face, the glyph, metric and hinting tables, and an empty character map. It has no layout tables (no GSUB, GPOS or kern) and no name, which is why you shape first. A font with CFF outlines, or a variable font with a weight or axis applied, cannot be subset yet; a variable font at its default settings can.
+
+## API at a glance
+
+<Differ rows={[
+  ['License', '`font.embedding`, `.permission`, `.subsetting_allowed`, `.bitmap_only`', '`font.embedding()`, `.permission()`, `.subsetting_allowed()`, `.bitmap_only()`'],
+  ['Can it be subset', '`font.can_subset`', '`stb::subsetter(font).supported()`'],
+  ['Make the subset', '`font.subset(glyph_indices)`', '`stb::subsetter(font).glyphs(indices).run()`'],
+  ['The file', '`sub.data`', '`sub.data()`'],
+  ['New glyph number', '`sub.new_index(old)`', '`sub.new_index(old)`'],
+]} />

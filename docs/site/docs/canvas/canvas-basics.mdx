@@ -1,0 +1,43 @@
+---
+id: canvas-basics
+title: Canvas basics
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+`draw_text` puts one text on an image. When a picture needs a title, a caption, a watermark and a couple of shapes, a **canvas** is the better tool: it collects everything on one copy of the picture and draws it in the order you added it, in a single `finish()`.
+
+<Lang name="canvas-basics" />
+
+<Compare size={420} items={[{ src: 'img/examples/canvas-basics/canvas.png', label: 'out/canvas.png' }]} />
+
+## How it works
+
+- **Create** the canvas from an image. It copies the image once, so the original is never changed.
+- **Defaults** set with `set_font`, `set_color`, `set_size` and `set_align` apply to the texts you add after them.
+- **Add** shapes, texts, images and outlines. Each `add_*` returns the new item, and the item's own settings are calls on it that return it again, so they chain: `add_text("watermark", x, y).align("center").size(24)`.
+- **Finish** draws everything in the order added and returns the result. After `finish()` the canvas is done and takes no more `add_*`.
+
+## Texts
+
+An item overrides the defaults for itself only: `font`, `color`, `size`, `align`, a `bg_color` for a box behind the text and a `padding` around it. The position is the top-left of the text box, and with `center` or `right` it is the middle or right edge of every line, as in [render text](../font/render-text.mdx). A color with alpha is honored, so translucent text on a translucent box works, like the watermark here.
+
+## Shapes
+
+`add_rect`, `add_ellipse` and `add_line` draw with smooth edges. A rectangle can have rounded corners (`radius`), a fill, a stroke, or both. [Shapes and colors](shapes-and-colors.mdx) has them one by one.
+
+<Only lang="cpp">The canvas keeps a reference to the font you give it, so the font has to outlive `finish()`.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Create', '`stb.Canvas(image)`', '`stb::canvas canvas(image)`'],
+  ['Defaults', '`canvas.set_font(font, px).set_color(c)`', '`canvas.set_font(font, px).set_color(c)`'],
+  ['A text', '`canvas.add_text(text, x, y).color(c).align("center")`', '`canvas.add_text(text, x, y).color(c).align(stb::text_align::center)`'],
+  ['A rectangle', '`canvas.add_rect(x, y, w, h).fill(c).radius(r).stroke(w, c)`', '`canvas.add_rect(x, y, w, h).fill(c).radius(r).stroke(w, c)`'],
+  ['An ellipse, a line', '`canvas.add_ellipse(x, y, w, h)`, `canvas.add_line(x1, y1, x2, y2)`', '`canvas.add_ellipse(x, y, w, h)`, `canvas.add_line(x1, y1, x2, y2)`'],
+  ['Draw it all', '`canvas.finish()`', '`canvas.finish()`'],
+]} />

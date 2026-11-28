@@ -3,3 +3,4 @@ build/
 .docusaurus/
 src/generated/
 static/benchmarks/
+static/img/examples/

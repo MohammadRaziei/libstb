@@ -1,16 +1,19 @@
-"""Build and run every example in examples/<topic>/ and compare what it does with what its docs page claims (docs/adr/0004).
+"""Run every example in examples/<topic>/ and check what its docs page claims (docs/adr/0004).
 
     pytest tests/python/test_examples.py
 
-A topic is examples/<topic>/<lang>/<file>.<ext>: `main` is the example of its page. Each example is run in an empty temporary folder that holds
-only `astronaut.png`, as its README says, so what a reader copies is what is tested. The Python and the C++ example must write the same files, and
-those files must be the pictures that the page shows (docs/site/static/img/<topic>/). When the library changes a picture, run the example again
-and copy `out/*.png` there.
+A topic is examples/<topic>/<lang>/main.<ext> with a README.md. Each example runs in an empty temporary folder that holds only the files named on
+the `Inputs:` line of its README, so what a reader copies is what is tested. For every topic:
 
-The C++ side is built with the CMake recipe of docs/site/docs/install.mdx (the first cmake block, read from the page itself, so a broken recipe fails
-here too). It needs CMake and the installed package or build tree (`python -m libstb --cmake-dir`), and is skipped when CMake is not there.
+- the Python example runs, and the pictures it writes to out/ are images libstb can open;
+- every picture its page shows (img/examples/<topic>/<name>) is one of them (the site makes those pictures from this very run, in CI);
+- the C++ example, built with the CMake recipe of docs/site/docs/install.mdx, prints the same text and writes the same bytes. A topic whose README says
+  `Python only:` (NumPy, Pillow, DLPack) has no C++ twin.
+
+The C++ side needs CMake and the installed package or build tree (`python -m libstb --cmake-dir`); it is skipped when CMake is not there.
 """
 
+import importlib.util
 import os
 import re
 import shutil
@@ -24,27 +27,32 @@ import pytest
 import libstb as stb
 
 REPO = Path(__file__).resolve().parents[2]
-EXAMPLES = REPO / "examples"
 SITE = REPO / "docs" / "site"
-DATA = REPO / "data" / "images" / "astronaut.png"
+
+_spec = importlib.util.spec_from_file_location("docs_prepare", SITE / "scripts" / "prepare.py")
+prepare = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(prepare)
 
 # The examples and the CMake recipe run `import libstb` in a child process, whose sys.path does not hold the folder that pytest was started in
-# (the coverage and test targets run from the install dir): give them the folder this test imported libstb from
+# (the coverage and test targets run from the install dir): give them the folder this test imported libstb from.
 ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(Path(stb.__file__).resolve().parents[1]), os.environ.get("PYTHONPATH")]))}
 
-# topic -> the files its example writes, with the size each must have (width, height)
-RESIZE = {"tiny.png": (64, 64), **{f"{n}.png": (256, 256) for n in ("nearest", "linear", "cubic", "bspline", "mitchell")}}
-CHECKS = {"resize": RESIZE}
+# the sizes a topic promises on its page: {topic: {file: (width, height)}}
+SIZES = {"resize": {"tiny.png": (64, 64), **{f"{n}.png": (256, 256) for n in ("nearest", "linear", "cubic", "bspline", "mitchell")}}}
+
+TOPICS = sorted(t for t, files in prepare.collect().items() if "main" in files)
 
 
-def topics():
-    return sorted(p.name for p in EXAMPLES.iterdir() if (p / "python" / "main.py").is_file() and (p / "cpp" / "main.cpp").is_file())
+def pictures(out):
+    return sorted(p.name for p in out.iterdir() if p.suffix.lower() in prepare.PICTURES) if out.is_dir() else []
 
 
-def run_python(topic, work):
-    shutil.copy(DATA, work / "astronaut.png")
-    subprocess.run([sys.executable, str(EXAMPLES / topic / "python" / "main.py")], cwd=work, check=True, timeout=120, env=ENV)
-    return work / "out"
+def shown_by_pages(topic):
+    """The picture names that the pages of a topic ask for: img/examples/<topic>/<name>."""
+    names = set()
+    for page in (SITE / "docs").rglob("*.mdx"):
+        names |= set(re.findall(rf"img/examples/{re.escape(topic)}/([A-Za-z0-9_.-]+)", page.read_text(encoding="utf-8")))
+    return names
 
 
 def recipe():
@@ -62,54 +70,53 @@ def recipe():
 
 
 def run_cpp(topic, work):
+    """Builds examples/<topic>/cpp/main.cpp with the install page's recipe and runs it; returns (the out/ folder, stdout)."""
     src = work / "src"
     src.mkdir()
     (src / "CMakeLists.txt").write_text(recipe(), encoding="utf-8")
-    shutil.copy(EXAMPLES / topic / "cpp" / "main.cpp", src / "main.cpp")
+    shutil.copy(prepare.EXAMPLES / topic / "cpp" / "main.cpp", src / "main.cpp")
     build = work / "build"
     # a Visual Studio generator builds for x64 unless told otherwise, and a 32-bit libstb package does not match it
     arch = ["-A", "Win32"] if sys.platform == "win32" and struct.calcsize("P") == 4 else []
-    subprocess.run(["cmake", "-S", str(src), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *arch], check=True, timeout=300, env=ENV)
-    subprocess.run(["cmake", "--build", str(build), "--config", "Release"], check=True, timeout=900)
+    for command in (["cmake", "-S", str(src), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *arch], ["cmake", "--build", str(build), "--config", "Release"]):
+        done = subprocess.run(command, capture_output=True, text=True, timeout=900, env=ENV)
+        assert done.returncode == 0, f"examples/{topic}/cpp/main.cpp does not build:\n{done.stdout[-3000:]}{done.stderr[-3000:]}"
     exe = next(p for p in [build / "app", build / "app.exe", build / "Release" / "app.exe"] if p.is_file())
     run = work / "run"
     run.mkdir()
-    shutil.copy(DATA, run / "astronaut.png")
-    subprocess.run([str(exe)], cwd=run, check=True, timeout=120)
-    return run / "out"
+    for name in prepare.inputs(topic) or []:
+        shutil.copy(prepare.input_path(name), run / name)
+    done = subprocess.run([str(exe)], cwd=run, capture_output=True, text=True, timeout=300, env=ENV)
+    assert done.returncode == 0, f"examples/{topic}/cpp/main.cpp failed:\n{done.stdout}{done.stderr}"
+    return run / "out", done.stdout
 
 
-def test_every_example_has_a_check():
-    assert topics(), "no example found"
-    assert set(topics()) == set(CHECKS), "an example topic and its check in CHECKS must come together"
+def test_inventory():
+    assert TOPICS, "no example found"
+    assert prepare.cmd_check() == 0
 
 
-@pytest.mark.parametrize("topic", sorted(CHECKS))
+@pytest.mark.parametrize("topic", TOPICS)
 def test_python_example(topic, tmp_path):
-    out = run_python(topic, tmp_path)
-    assert sorted(p.name for p in out.iterdir()) == sorted(CHECKS[topic])
-    for name, size in CHECKS[topic].items():
+    out, stdout = prepare.run_python(topic, tmp_path, env=ENV)
+    made = pictures(out)
+    for name in made:
+        stb.Image.open(out / name)  # a picture libstb itself can read back
+    for name, size in SIZES.get(topic, {}).items():
         img = stb.Image.open(out / name)
         assert (img.width, img.height) == size, name
-
-
-@pytest.mark.parametrize("topic", sorted(CHECKS))
-def test_the_page_shows_what_the_example_writes(topic, tmp_path):
-    out = run_python(topic, tmp_path)
-    shown = SITE / "static" / "img" / topic
-    for name in CHECKS[topic]:
-        assert (shown / name).read_bytes() == (out / name).read_bytes(), (
-            f"{name}: the picture on the page is not what the example writes now; run the example and copy out/*.png to {shown}"
-        )
+    missing = shown_by_pages(topic) - set(made)
+    assert not missing, f"the pages of {topic} show {sorted(missing)}, which the example does not write"
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="CMake is not installed")
-@pytest.mark.parametrize("topic", sorted(CHECKS))
-def test_cpp_example_writes_what_python_writes(topic, tmp_path):
+@pytest.mark.parametrize("topic", [t for t in TOPICS if not prepare.python_only(t)])
+def test_cpp_example_does_what_python_does(topic, tmp_path):
     (tmp_path / "py").mkdir()
     (tmp_path / "cpp").mkdir()
-    py = run_python(topic, tmp_path / "py")
-    cpp = run_cpp(topic, tmp_path / "cpp")
-    assert sorted(p.name for p in cpp.iterdir()) == sorted(CHECKS[topic])
-    for name in CHECKS[topic]:
-        assert (cpp / name).read_bytes() == (py / name).read_bytes(), f"{name}: C++ and Python write different bytes"
+    py_out, py_text = prepare.run_python(topic, tmp_path / "py", env=ENV)
+    cpp_out, cpp_text = run_cpp(topic, tmp_path / "cpp")
+    assert pictures(cpp_out) == pictures(py_out)
+    for name in pictures(py_out):
+        assert (cpp_out / name).read_bytes() == (py_out / name).read_bytes(), f"{name}: C++ and Python write different bytes"
+    assert cpp_text == py_text, "C++ and Python print different text"

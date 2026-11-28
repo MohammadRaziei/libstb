@@ -1,0 +1,40 @@
+---
+id: exif-orientation
+title: EXIF orientation
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A phone does not turn the pixels when you hold it sideways. It stores them as the sensor saw them and writes a number, the EXIF Orientation tag, that says how a viewer should turn the picture to show it upright. A program that ignores the tag shows the photo on its side.
+
+libstb does not guess: by default decoding gives you the stored pixels, as every format promises. Turning is something you ask for.
+
+<Lang name="exif-orientation" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/exif-orientation/stored.png', label: 'stored (what decoding gives)' },
+  { src: 'img/examples/exif-orientation/upright.png', label: 'after the tag is applied' },
+]} />
+
+## Three ways
+
+1. **Look at the tag.** The header reports it without decoding: 1 means upright, and a picture without a tag reports 1.
+2. **Decode and turn in one step** with the `exif_orient` option. It also works for PNG files that carry an `eXIf` chunk, and it combines with the vertical flip option, the flip coming last.
+3. **Turn afterwards** with `orient(tag)`, which takes any of the eight values and works on any image, not only one that was just decoded.
+
+## The eight values
+
+The tag is a number from 1 to 8: 1 is upright, 2 is a mirror, 3 a half turn, 4 a vertical mirror, 5 to 8 combine a transpose with turns and mirrors. The picture below is one upright photo with each of the eight values applied.
+
+<Compare size={720} items={[{ src: 'img/examples/exif-orientation/orientations.png', label: 'orient(1) to orient(8)' }]} />
+
+## API at a glance
+
+<Differ rows={[
+  ['Read the tag', '`stb.iminfo(path).orientation`', '`stb::image_info::read_file(path).orientation`'],
+  ['Decode and turn', '`stb.Image.open(path, exif_orient=True)`', '`stb::loader(path).exif_orient().run()`'],
+  ['Turn an image', '`img.orient(tag)`', '`img.orient(tag)`'],
+]} />

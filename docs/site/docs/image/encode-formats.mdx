@@ -1,0 +1,48 @@
+---
+id: encode-formats
+title: Encode and write
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+libstb writes PNG, JPEG, BMP and TGA. Each format has a `to_*` call that returns the bytes of the file, for a socket, a database or a test, and a `write_*` call that writes the file. `write` chooses the format from the extension of the path.
+
+<Lang name="encode-formats" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/encode-formats/best.png', label: 'best.png (compression 9)' },
+  { src: 'img/examples/encode-formats/q40.jpg', label: 'q40.jpg (quality 40)' },
+]} />
+
+## The settings
+
+| Format | Setting | Range | Default |
+| --- | --- | --- | --- |
+| PNG | compression | 1 to 9 | 8 |
+| JPEG | quality | 1 to 100 | 90 |
+| BMP | none | | |
+| TGA | `rle` (run-length encoding) | true or false | true |
+
+JPEG has no alpha channel, so the alpha of an RGBA picture is dropped when it is written as a JPEG. To put it on a background first, use `flatten` ([channels and alpha](channels-and-alpha.mdx)).
+
+## Lossless and lossy
+
+PNG, BMP and TGA keep every pixel exactly, so decoding what you encoded gives the same bytes back (the example checks it). JPEG does not: a lower quality makes a smaller file and moves each channel value further from the original. The last two lines of the output show the difference between quality 20 and quality 90.
+
+## Unknown extensions
+
+`write` raises an error for an extension it does not write, and does not create the file. <Only lang="python">It is a `ValueError`.</Only><Only lang="cpp">It is a `std::invalid_argument`.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['PNG bytes / file', '`img.to_png(compression=8)`, `img.write_png(path, compression=8)`', '`img.to_png(compression)`, `img.write_png(path, compression)`'],
+  ['JPEG bytes / file', '`img.to_jpg(quality=90)`, `img.write_jpg(path, quality=90)`', '`img.to_jpg(quality)`, `img.write_jpg(path, quality)`'],
+  ['BMP', '`img.to_bmp()`, `img.write_bmp(path)`', '`img.to_bmp()`, `img.write_bmp(path)`'],
+  ['TGA', '`img.to_tga(rle=True)`, `img.write_tga(path, rle=True)`', '`img.to_tga(rle)`, `img.write_tga(path, rle)`'],
+  ['By extension', '`img.write(path)`', '`img.write(path)`'],
+  ['The bytes are', '`bytes`', '`std::vector<std::uint8_t>`'],
+]} />

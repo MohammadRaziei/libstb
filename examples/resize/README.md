@@ -5,6 +5,8 @@ Shrinks `astronaut.png` to 64×64 with the default filter, then enlarges that sm
 
 Page: https://mohammadraziei.github.io/libstb/docs/image/resize
 
+Inputs: astronaut.png
+
 Run it in a folder that holds `astronaut.png` (there is one in `data/images/`):
 
 ```bash

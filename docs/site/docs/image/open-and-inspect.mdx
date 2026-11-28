@@ -1,0 +1,44 @@
+---
+id: open-and-inspect
+title: Open and inspect
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+An image file is two things: a header that says how big the picture is, and the pixels. libstb lets you read the header alone, which costs almost nothing and allocates no pixel memory, and then decode only what you want, in the shape you want.
+
+<Lang name="open-and-inspect" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/open-and-inspect/gray.png', label: 'format = gray' },
+  { src: 'img/examples/open-and-inspect/flipped.png', label: 'flip = true' },
+]} />
+
+## The header
+
+<Only lang="python">`stb.iminfo(source)` takes a path or the bytes of a file and returns the width, the height, the channel count, the pixel format and the EXIF orientation.</Only>
+<Only lang="cpp">`stb::image_info::read_file(path)` and `image_info::read_bytes(data, size)` return the width, the height, the format and the EXIF orientation; `channels()` is the channel count of the format.</Only>
+
+This is how you decide, before decoding, whether a file is one you are willing to open: see [untrusted input](untrusted-input.mdx).
+
+## Channels
+
+A picture has 1 (gray), 2 (gray and alpha), 3 (RGB) or 4 (RGBA) channels, and the file decides which. Decoding can ask for another count: a color picture asked for as gray comes back gray, and a picture without alpha asked for as RGBA gets an opaque alpha. To change an image you already have, use `convert`, on the [channels and alpha](channels-and-alpha.mdx) page.
+
+## Flip and EXIF
+
+Decoding can also flip the picture vertically, and can turn a phone photo upright using its EXIF tag. The tag has its own page: [EXIF orientation](exif-orientation.mdx).
+
+## API at a glance
+
+<Differ rows={[
+  ['Header only', '`stb.iminfo(path_or_bytes)`', '`stb::image_info::read_file(path)`, `read_bytes(data, size)`'],
+  ['Open a file', '`stb.Image.open(path, format=..., flip=...)`', '`stb::image::open(path)`, or `stb::loader(path)...run()` for options'],
+  ['Open from memory', '`stb.Image.decode(data)`', '`stb::image::decode(data, size)`, or `stb::loader(data, size)`'],
+  ['Channel count', '`format=stb.PixelFormat.GRAY` (or `GRAY_ALPHA`, `RGB`, `RGBA`)', '`.format(stb::pixel_format::gray)` on the loader'],
+  ['Flip while decoding', '`flip=True`', '`.flip()` on the loader'],
+  ['One byte of the pixels', '`img.tobytes()[i]`', '`img(x, y, channel)`'],
+]} />

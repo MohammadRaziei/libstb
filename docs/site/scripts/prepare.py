@@ -3,8 +3,10 @@
 
     python3 scripts/prepare.py snippets   build src/generated/snippets.json from ../../examples/<topic>/<lang>/main.<ext>
     python3 scripts/prepare.py check      fail when a topic's main example misses a language, has no README.md or has no page of its name
+    python3 scripts/prepare.py figures    run every Python example and keep its pictures (static/img/examples/<topic>/) and its printed output
+                                          (src/generated/outputs.json) for the pages; needs libstb installed
     python3 scripts/prepare.py bench      copy benchmarks/outputs/benchmark.json to src/generated/ and static/benchmarks/
-    python3 scripts/prepare.py all        snippets + check + bench
+    python3 scripts/prepare.py all        snippets + check + bench + figures (figures only when libstb can be imported, else a warning)
 
 `bench` takes the digest that benchmarks/report/gather.py writes (benchmarks/outputs/benchmark.json) and the raw results beside it. No digest is fine: the
 page then says there is no data yet.
@@ -13,8 +15,11 @@ ponytail: no `symbols` and no API links yet: the Doxygen and Sphinx references a
 """
 
 import json
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +41,70 @@ def collect():
     return found
 
 
+DATA = REPO / "data"
+PICTURES = {".png", ".jpg", ".jpeg"}
+
+
+def readme(topic):
+    return (EXAMPLES / topic / "README.md").read_text(encoding="utf-8") if (EXAMPLES / topic / "README.md").is_file() else ""
+
+
+def inputs(topic):
+    """The files an example reads, from the `Inputs:` line of its README (`Inputs: none` for no file). They are looked up in
+    data/images and data/fonts and copied flat into the folder the example runs in, which is what the README tells a reader to do."""
+    m = re.search(r"^Inputs:\s*(.+?)\s*$", readme(topic), re.M)
+    if not m:
+        return None
+    return [] if m.group(1).lower() == "none" else [n.strip() for n in m.group(1).split(",")]
+
+
+def python_only(topic):
+    """True when the README says `Python only: <why>`: the topic has no C++ twin (NumPy, Pillow, DLPack)."""
+    return re.search(r"^Python only:", readme(topic), re.M) is not None
+
+
+def input_path(name):
+    for folder in ("images", "fonts"):
+        if (DATA / folder / name).is_file():
+            return DATA / folder / name
+    return None
+
+
+def run_python(topic, work, python=None, env=None):
+    """Runs examples/<topic>/python/main.py in `work` (an empty folder) with its inputs copied in; returns (the out/ folder, stdout)."""
+    for name in inputs(topic) or []:
+        shutil.copy(input_path(name), Path(work) / name)
+    done = subprocess.run([python or sys.executable, str(EXAMPLES / topic / "python" / "main.py")], cwd=work, capture_output=True, text=True, timeout=300, env=env)
+    if done.returncode != 0:
+        raise RuntimeError(f"examples/{topic}/python/main.py failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    return Path(work) / "out", done.stdout
+
+
+def libstb_importable():
+    return subprocess.run([sys.executable, "-c", "import libstb"], capture_output=True).returncode == 0
+
+
+def cmd_figures():
+    """The pictures and the printed output of the examples are made here, never committed: the pages show what the examples do today."""
+    pictures = ROOT / "static" / "img" / "examples"
+    shutil.rmtree(pictures, ignore_errors=True)
+    outputs = {}
+    for topic in sorted(collect()):
+        if "python" not in collect()[topic].get("main", {}):
+            continue
+        with tempfile.TemporaryDirectory() as work:
+            out, stdout = run_python(topic, work)
+            outputs[topic] = stdout.rstrip("\n")
+            if out.is_dir():
+                for f in sorted(out.iterdir()):
+                    if f.suffix.lower() in PICTURES:
+                        (pictures / topic).mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(f, pictures / topic / f.name)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "outputs.json").write_text(json.dumps(outputs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"figures: {len(outputs)} examples run, {sum(1 for _ in pictures.rglob('*.*'))} pictures")
+
+
 def cmd_snippets():
     data = {}
     for topic, files in collect().items():
@@ -55,6 +124,8 @@ def cmd_snippets():
             },
         }
     OUT.mkdir(parents=True, exist_ok=True)
+    if not (OUT / "outputs.json").exists():
+        (OUT / "outputs.json").write_text("{}\n", encoding="utf-8")
     (OUT / "snippets.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"snippets.json: {len(data)} examples")
     if not data:
@@ -90,14 +161,25 @@ def cmd_check():
     pages = {f.stem for f in (ROOT / "docs").rglob("*.mdx")}
     bad = []
     for topic, files in sorted(collect().items()):
+        only = python_only(topic)
         if "main" not in files:
             bad.append(f"  {topic}: no main file")
         else:
-            missing = [i for i in ids if i not in files["main"]]
+            wanted = ["python"] if only else ids
+            missing = [i for i in wanted if i not in files["main"]]
             if missing:
                 bad.append(f"  {topic}: main is missing in {', '.join(missing)}")
+            if only and "cpp" in files["main"]:
+                bad.append(f"  {topic}: says `Python only:` in its README but has a C++ main")
         if not (EXAMPLES / topic / "README.md").is_file():
             bad.append(f"  {topic}: no README.md")
+        else:
+            names = inputs(topic)
+            if names is None:
+                bad.append(f"  {topic}: README.md has no `Inputs:` line (`Inputs: none` when the example reads no file)")
+            for name in names or []:
+                if input_path(name) is None:
+                    bad.append(f"  {topic}: input {name} is in neither data/images nor data/fonts")
         if topic.replace("_", "-") not in pages:
             bad.append(f"  {topic}: no page docs/**/{topic.replace('_', '-')}.mdx (a topic has the name of its page)")
     if bad:
@@ -117,9 +199,16 @@ def main(argv):
     if cmd == "bench":
         cmd_bench()
         return 0
+    if cmd == "figures":
+        cmd_figures()
+        return 0
     if cmd == "all":
         cmd_snippets()
         cmd_bench()
+        if libstb_importable():
+            cmd_figures()
+        else:
+            print("warning: libstb cannot be imported, so the pictures and outputs of the examples were not made (pip install libstb)", file=sys.stderr)
         return cmd_check()
     print(__doc__, file=sys.stderr)
     return 2

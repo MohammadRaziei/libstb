@@ -1,0 +1,36 @@
+---
+id: persian-and-arabic
+title: Persian and Arabic
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Persian and Arabic are written from right to left, and a letter changes shape depending on its neighbours: at the start, in the middle or at the end of a word, and alone. Some pairs form ligatures. Two things have to happen before such a text can be drawn: the letters have to be put in the right order for the eye (the bidirectional algorithm), and the right shape of each letter has to be chosen from the font (shaping, the font's GSUB tables).
+
+libstb does both inside `draw_text`, `measure` and `render`. You write the text as you would type it, in logical order, and pass it in.
+
+<Lang name="persian-and-arabic" />
+
+<Compare size={420} items={[{ src: 'img/examples/persian-and-arabic/persian.png', label: 'out/persian.png' }]} />
+
+## Mixed text
+
+A line that has Latin words or numbers inside Persian is laid out in the right order too: the Persian runs right to left, the Latin words and the digits keep their own left-to-right order, and the line as a whole reads from the right. The third line of the example is one such line.
+
+## Alignment
+
+Right-to-left text is usually aligned to the right edge, so the example draws with the `right` alignment and `x` set to the right edge of the text. The default alignment, `left`, puts `x` on the left edge of every line, which is what Latin text wants.
+
+## The font has to have the letters
+
+A font draws only what it has. A Latin-only font has no Arabic letters, so Persian text in it comes out as empty boxes (the font's `.notdef` glyph). `has_glyph` tells you whether a font has a given character, and the sample font Vazirmatn has Persian, Arabic and Latin. The details of how a text becomes glyphs are on the [glyphs and shaping](glyphs-and-shaping.mdx) page.
+
+## API at a glance
+
+<Differ rows={[
+  ['Draw right-to-left text', '`img.draw_text(text, font, px, x, y, align="right")`', '`font.draw_text(img, text, px, x, y, color, stb::text_align::right)`'],
+  ['Measure it', '`font.measure(text, px)`', '`font.measure(text, px)`'],
+  ['Does the font have a letter', '`font.has_glyph("س")`', '`font.has_glyph(U\'\\u0633\')`'],
+]} />

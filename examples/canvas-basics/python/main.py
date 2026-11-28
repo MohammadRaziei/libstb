@@ -1,0 +1,33 @@
+import os
+
+import libstb as stb
+
+os.makedirs("out", exist_ok=True)
+photo = stb.Image.open("astronaut.png")
+font = stb.Font.open("Vazirmatn-Regular.ttf")
+
+# The canvas copies the picture once. The shapes and texts are collected and drawn, in order, by finish().
+canvas = stb.Canvas(photo)
+
+# Defaults for the texts added from now on.
+canvas.set_font(font, 48).set_color("white")
+
+# Shapes: smooth edges, filled with the color you give.
+canvas.add_rect(10, 10, 220, 60).fill((0, 0, 0, 140)).radius(12).stroke(2, "white")
+canvas.add_line(10, 78, 230, 78).stroke(3, "#ffcc00")
+
+canvas.add_text("Title", 20, 20)  # uses the defaults
+
+# Settings for one text only.
+canvas.add_text("Subtitle", 20, 80).color("#ffcc00").bg_color("#222222").padding(10)
+
+# With the center alignment x is the middle of every line.
+middle = photo.width // 2
+canvas.add_text("first line\nsecond, longer line", middle, photo.height - 140).align("center")
+
+# Translucent text on a translucent box: the alpha of a color is honored.
+canvas.add_text("watermark", middle, photo.height - 50).align("center").color((255, 255, 255, 120)).bg_color((0, 0, 0, 90)).padding(6).size(24)
+
+result = canvas.finish()
+print("result:", result.width, "x", result.height)
+result.write("out/canvas.png")

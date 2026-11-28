@@ -1,0 +1,41 @@
+---
+id: glyphs-and-shaping
+title: Glyphs and shaping
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+`draw_text` hands you pixels. The glyph level hands you the pieces it is made from, so you can draw text at any size, angle or shear, filled or stroked, through a matrix, or send it to another renderer. Everything here is in **font units**, the font's own design grid, with y pointing up. To get pixels, multiply by `size / (ascent - descent)`, which is the scale `draw_text` uses for its pixel height.
+
+<Lang name="glyphs-and-shaping" />
+
+<Compare size={420} items={[{ src: 'img/examples/glyphs-and-shaping/vector_text.png', label: 'out/vector_text.png' }]} />
+
+## The pieces
+
+- **Design metrics**: `units_per_em`, ascent, descent and line gap of the font, in font units.
+- **Glyph index**: a character is looked up in the font's character map and becomes a number. Glyph 0 is the font's "no glyph" shape, used when it has none for a character.
+- **Glyph info and outline**: the advance and the ink box of a glyph, and its outline as move, line, quadratic and cubic commands, which you can wrap in an `Outline` and fill or stroke like any other [vector outline](../canvas/vector-outlines.mdx).
+- **Kerning** between two glyphs, from the `kern` table, from the GPOS table, or none. The automatic mode uses GPOS when the font has it and the `kern` table otherwise, which is what `draw_text` does.
+
+## Shaping
+
+Shaping decides which glyphs a text becomes: joining forms, ligatures, marks placed on letters, kerning, and the order for the eye. `shape` returns the glyphs in **visual order**, left to right on the page, each with its advance and offsets, and a `cluster` that says which byte of the text it came from. For Persian the clusters run backwards, which is how you see that the line is right to left. A glyph index of 0 in the result is a line break.
+
+## A renderer of your own
+
+The function in the example shapes the text, then draws each glyph's outline through a matrix. Each call on the matrix applies to a point first, so read the chain from the bottom up: scale the glyph and flip y (font units go up, pixels go down), move it to its place on the line, turn the line by the angle, put the line on the image. Changing the angle, adding a shear or stroking the outline instead of filling it is one more call in that chain.
+
+## API at a glance
+
+<Differ rows={[
+  ['Design metrics', '`font.design_metrics`', '`font.design_metrics()`'],
+  ['Glyph of a character', '`font.glyph_index("A")`', '`font.glyph_index(U\'A\')`'],
+  ['Glyph metrics', '`font.glyph_info(g)`', '`font.glyph_info(g)`'],
+  ['Outline', '`font.outline(g)`, wrap in `stb.Outline(...)`', '`font.outline(g)`, wrap in `stb::outline(...)`'],
+  ['Kerning', '`font.glyph_kerning(a, b, "automatic")`', '`font.glyph_kerning(a, b, stb::kerning_mode::automatic)`'],
+  ['Shape a text', '`font.shape(text)`', '`font.shape(text)`'],
+  ['Faces in a file', '`stb.Font.face_count(path)`', '`stb::font::face_count(path)`'],
+]} />

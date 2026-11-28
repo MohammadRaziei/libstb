@@ -2,7 +2,7 @@ import React from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
 type Item = {
-  /** Path under static/, for example img/generated/resize/cubic.png */
+  /** Path under static/, for example img/examples/resize/cubic.png */
   src: string;
   /** What produced this picture: shown under it and used as alt text. */
   label: string;
@@ -12,7 +12,7 @@ type Item = {
 
 type Props = {
   items: Item[];
-  /** Displayed size in CSS pixels (square). */
+  /** Displayed width in CSS pixels; the height follows the picture. */
   size?: number;
 };
 
@@ -24,7 +24,6 @@ function Figure({ item, size }: { item: Item; size: number }): React.ReactElemen
         src={src}
         alt={item.label}
         width={size}
-        height={size}
         loading="lazy"
         style={item.pixelated ? { imageRendering: 'pixelated' } : undefined}
       />

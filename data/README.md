@@ -14,8 +14,9 @@ is known to the unit, for tests that need exact numbers.
 | `chelsea.png` | 451 x 300, RGB: Chelsea the cat | CC0, by the photographer Stefan van der Walt | scikit-image, `skimage/data/chelsea.png` |
 | `rocket.jpg` | 640 x 427, RGB, a real JPEG: a Falcon 9 launching DSCOVR | public domain, released by SpaceX | scikit-image, `skimage/data/rocket.jpg` |
 | `badge.png` | 160 x 160, RGBA: a disc with a feathered, transparent rim | MIT, like libstb | made by `make_badge.py` with libstb |
+| `sideways.jpg` | 100 x 150, RGB, a JPEG that carries the EXIF Orientation tag 6 ("turn 90 degrees clockwise to see it upright"): the cat of `chelsea.png`, stored turned the way a phone held sideways stores it | CC0, like `chelsea.png` | made with libstb: `chelsea.png` resized to 150 x 100, `rotate90(1)`, `to_jpg(quality=95)`, and the EXIF segment added by hand |
 
-`badge.png` is the one picture with an alpha channel, for blending, masks and RGBA conversions.
+`badge.png` is the one picture with an alpha channel, for blending, masks and RGBA conversions. `sideways.jpg` is the one with an EXIF orientation.
 `python data/make_badge.py` draws it again.
 
 The famous "Lena" test image is not here on purpose: it is a copyrighted photograph (a Playboy picture),

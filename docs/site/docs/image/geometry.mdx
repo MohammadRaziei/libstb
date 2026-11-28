@@ -1,0 +1,40 @@
+---
+id: geometry
+title: Crop, flip, rotate and pad
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Every geometry call returns a new image and leaves the one you called it on alone. The sheet below is made by the example: the picture, mirrored, upside down, turned a quarter, transposed, and framed, in a row.
+
+<Lang name="geometry" />
+
+<Compare size={720} items={[{ src: 'img/examples/geometry/geometry.png', label: 'out/geometry.png' }]} />
+
+## What each call does
+
+- **crop(x, y, width, height)** takes a rectangle. It has to lie inside the image, or the call raises an error.
+- **flip_horizontal / flip_vertical** mirror left to right or top to bottom.
+- **rotate90(turns)** turns by quarter turns, counter-clockwise for a positive number and clockwise for a negative one. Its default is one turn. A 240 by 160 picture comes back 160 by 240.
+- **transpose** swaps rows and columns: a mirror across the diagonal.
+- **pad(left, top, right, bottom, fill)** adds a border. `fill` is one value for every channel or one value per channel.
+- **thumbnail(max_width, max_height)** fits the picture inside the box and keeps the proportions. It never enlarges, so a picture that already fits is returned at its own size. It uses the same filters as [resize](resize.mdx).
+
+## Putting pictures together
+
+`hstack` and `vstack` place several images side by side or one above the other, `gap` pixels apart, on a background, with the shorter ones aligned at the start, the middle or the end. That is how the sheet above was made.
+
+## API at a glance
+
+<Differ rows={[
+  ['Crop', '`img.crop(x, y, w, h)`', '`img.crop(x, y, w, h)`'],
+  ['Mirror', '`img.flip_horizontal()`, `img.flip_vertical()`', '`img.flip_horizontal()`, `img.flip_vertical()`'],
+  ['Turn', '`img.rotate90(turns=1)`', '`img.rotate90(turns)`'],
+  ['Transpose', '`img.transpose()`', '`img.transpose()`'],
+  ['Border', '`img.pad(l, t, r, b, fill=...)`', '`img.pad(l, t, r, b, {r, g, b})`'],
+  ['Fit in a box', '`img.thumbnail(w, h)`', '`img.thumbnail(w, h)`'],
+  ['Side by side', '`stb.Image.hstack(images, gap=, background=, align=)`', '`stb::image::hstack({&a, &b}, gap, background, stb::align::center)`'],
+  ['One above the other', '`stb.Image.vstack(...)`', '`stb::image::vstack(...)`'],
+]} />

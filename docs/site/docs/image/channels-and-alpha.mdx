@@ -1,0 +1,53 @@
+---
+id: channels-and-alpha
+title: Channels and alpha
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A picture has 1 channel (gray), 2 (gray and alpha), 3 (RGB) or 4 (RGBA). Alpha says how opaque a pixel is: 255 is fully opaque and 0 is invisible. The badge in this example is the one sample picture that has it, a disc with a soft rim.
+
+<Lang name="channels-and-alpha" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/channels-and-alpha/gray.png', label: 'convert to gray' },
+  { src: 'img/examples/channels-and-alpha/swapped.png', label: 'red and blue swapped' },
+  { src: 'img/examples/channels-and-alpha/placed.png', label: 'blend, normal' },
+  { src: 'img/examples/channels-and-alpha/shaded.png', label: 'blend, multiply at 0.8' },
+  { src: 'img/examples/channels-and-alpha/on_white.png', label: 'flatten onto white' },
+  { src: 'img/examples/channels-and-alpha/on_blue.png', label: 'flatten onto blue' },
+]} />
+
+## Convert
+
+`convert` gives the picture the channel count you ask for. Going from RGB to RGBA adds an alpha channel of 255, fully opaque. Going from RGBA to RGB simply drops the alpha, which is not what you want when the picture has transparent parts: for those, use `flatten`.
+
+## Split and merge
+
+`split` returns one single-channel image per channel, and `merge` builds an image from single-channel ones in whatever order you give. Passing blue, green, red swaps the two ends, as in the second picture.
+
+## Blend
+
+`blend(overlay, x, y)` lays the overlay over the image at a position, using the overlay's alpha. The overlay may hang over the edge, and only the part inside lands. A blend mode changes how the colors mix (`multiply` darkens, `screen` lightens, and there are more), and an opacity from 0 to 1 weakens the whole overlay. The result keeps the channel count of the base picture.
+
+<Only lang="cpp">`blend` changes the image it is called on and returns it, so write `photo.copy().blend(...)` to keep the original. The Python call returns a new image.</Only>
+
+More on blend modes and masks is on [blending and masks](../canvas/blending-and-masks.mdx).
+
+## Flatten
+
+`flatten(background)` blends the alpha onto a color (white by default) and drops the channel. Use it before writing a transparent picture as a JPEG.
+
+## API at a glance
+
+<Differ rows={[
+  ['Change the channel count', '`img.convert(stb.PixelFormat.GRAY)`', '`img.convert(stb::pixel_format::gray)`'],
+  ['Split', '`img.split()`, a tuple of images', '`img.split()`, a `std::vector<stb::image>`'],
+  ['Merge', '`stb.Image.merge([b, g, r])`', '`stb::image::merge(std::vector<const stb::image*>{&b, &g, &r})`'],
+  ['Blend', '`base.blend(over, x, y, mode=, opacity=)`, returns a new image', '`base.blend(over, x, y, mode, opacity)`, changes `base`'],
+  ['Flatten', '`img.flatten((r, g, b))`', '`img.flatten({r, g, b})`'],
+  ['The alpha as an image', '`img.alpha()`', '`img.alpha()`'],
+]} />

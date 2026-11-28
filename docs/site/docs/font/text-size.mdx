@@ -1,0 +1,30 @@
+---
+id: text-size
+title: Text size without a font
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+
+Sometimes you need to know how big a text will be before you have a font: to size a box, to lay out a page on a server that has no font files, or to test a layout. `estimate_text` answers from fixed tables of widths for three generic families, `sans` (Arial-like), `serif` (Times-like) and `mono` (Courier-like), and `estimate_metrics` does the same for the vertical measurements.
+
+<Lang name="text-size" />
+
+## What to trust
+
+The numbers are the same on every machine, because they come from tables and not from a file. They are still an estimate:
+
+- no kerning, no shaping, no bold or italic;
+- Basic Latin, Latin-1 and common punctuation use the table;
+- Chinese, Japanese, Korean, fullwidth forms and emoji count as one em, and combining marks and control characters as zero;
+- any other script (Cyrillic, Greek, Arabic and so on) gets the family's average letter width, so text in those is only roughly right.
+
+When you have the font, `measure` gives exact numbers. Lines are split on `\n` in both, and a malformed text or a bad pixel height raises an error.
+
+## API at a glance
+
+<Differ rows={[
+  ['Estimate a text', '`stb.estimate_text(text, px, family="sans")`', '`stb::estimate_text(text, px, stb::font_family::sans)`'],
+  ['Estimate vertical metrics', '`stb.estimate_metrics(px, family="sans")`', '`stb::estimate_metrics(px, family)`'],
+  ['Exact, with a font', '`font.measure(text, px)`', '`font.measure(text, px)`'],
+]} />

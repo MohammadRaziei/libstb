@@ -1,0 +1,54 @@
+---
+id: vector-outlines
+title: Vector outlines
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+An **outline** is a shape described by a path: move to a point, draw lines and curves, close. It has no size of its own, so the same outline can be drawn at any scale, rotated or sheared, filled, stroked or both. Letters are outlines too, which is how [glyphs](../font/glyphs-and-shaping.mdx) are drawn.
+
+<Lang name="vector-outlines" />
+
+<Compare size={420} items={[{ src: 'img/examples/vector-outlines/outlines.png', label: 'out/outlines.png' }]} />
+
+## Building a path
+
+An outline is built by calls that each return it, so they chain: `move_to`, `line_to`, `quad_to` and `cubic_to` for a quadratic and a cubic curve, `arc_to`, and `close`. Shortcuts add a whole shape: `add_rect`, `add_rounded_rect`, `add_ellipse` and `add_circle`. The coordinates are floats, with y pointing down the picture.
+
+## Fill
+
+Filling needs a **rule** that says what is inside a path that crosses itself. With `non_zero`, the default, the whole star is inside. With `even_odd` a point is inside only if a line from it out of the shape crosses the path an odd number of times, so the middle of the star is a hole, as in the example.
+
+## Stroke
+
+A stroke is a line along the path. Its settings are:
+
+- **width**, in the outline's units;
+- **cap**, how an open end looks: `butt` (flat, ends at the point), `round` or `square` (both stick out by half the width);
+- **join**, how two segments meet: `miter` (a sharp corner), `round` or `bevel` (cut off);
+- **dashes**, alternating "on" and "off" lengths: `[8, 6]` is 8 on, 6 off, repeated.
+
+The three zigzags on the right show the cap and join pairs side by side.
+
+## A matrix
+
+A matrix moves the outline when it is drawn: `translate`, `rotate` (radians), `scale` and `shear`, chained. Each call on the chain applies to a point first, so read it from the bottom up. The star is rotated and then moved to (200, 90) by `Matrix().translate(200, 90).rotate(0.2)`.
+
+## Ways to draw
+
+<Only lang="python">`Image.fill_outline` and `Image.stroke_outline` draw on an image and return a new one. `Canvas.add_outline` collects an outline like the other canvas items, with `fill`, `stroke`, `cap`, `join`, `dash`, `rule`, `transform`, `opacity`, `blend` and `composite` on the item.</Only>
+<Only lang="cpp">`stb::fill(image, outline, color)` and `stb::stroke(image, outline, color, style)` draw on an image in place. `stb::painter(image, outline, color)` takes more settings as chained calls (`transform`, `opacity`, `blend`, `composite`) and then `fill()` or `stroke()`. It does not accept a temporary outline. `canvas.add_outline` collects an outline like the other canvas items.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Build', '`stb.Outline().move_to(x, y).line_to(x, y).close()`', '`stb::outline().move_to(x, y).line_to(x, y).close()`'],
+  ['A shape in one call', '`outline.add_rounded_rect(x, y, w, h, r)`', '`outline.add_rounded_rect(x, y, w, h, r)`'],
+  ['Fill', '`img.fill_outline(outline, color, rule=, matrix=)`', '`stb::fill(img, outline, color, rule)`, `stb::painter(...).fill()`'],
+  ['Stroke', '`img.stroke_outline(outline, color, width, cap=, join=, dashes=, matrix=)`', '`stb::stroke(img, outline, color, stb::stroke_style{...})`'],
+  ['A matrix', '`stb.Matrix().translate(x, y).rotate(a)`', '`stb::matrix().translate(x, y).rotate(a)`'],
+  ['On a canvas', '`canvas.add_outline(outline).fill(c).stroke(w, c)`', '`canvas.add_outline(outline).fill(c).stroke(w, c)`'],
+]} />
