@@ -16,6 +16,7 @@ const sidebars: SidebarsConfig = {
         'image/geometry',
         'image/channels-and-alpha',
         'image/exif-orientation',
+        'image/premultiplied-alpha',
         'image/untrusted-input',
       ],
     },
@@ -27,7 +28,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Canvas',
-      items: ['canvas/canvas-basics', 'canvas/shapes-and-colors', 'canvas/blending-and-masks', 'canvas/vector-outlines'],
+      items: ['canvas/canvas-basics', 'canvas/shapes-and-colors', 'canvas/blending-and-masks', 'canvas/vector-outlines', 'canvas/matrix-and-bounds'],
     },
     {
       type: 'category',
@@ -37,6 +38,7 @@ const sidebars: SidebarsConfig = {
         'processing/convolve',
         'processing/guided-filter',
         'processing/tone',
+        'processing/look-up-tables',
         'processing/color-spaces',
         'processing/threshold',
         'processing/morphology',

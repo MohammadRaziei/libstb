@@ -1,0 +1,43 @@
+---
+id: premultiplied-alpha
+title: Premultiplied alpha
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+There are two ways to store a color with an alpha. **Straight** alpha keeps the color as it is and the opacity beside it: a half-transparent red is (255, 0, 0, 128). **Premultiplied** alpha stores the color already multiplied by the opacity: the same pixel is (128, 0, 0, 128). Files, and every `Image`, use straight alpha. Rasterizers, the programs that draw vector graphics (Cairo, Skia, Qt, novasvg), draw into premultiplied buffers, because blending is cheaper there: one multiply and one add per channel.
+
+<Lang name="premultiplied-alpha" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/premultiplied-alpha/correct.png', label: 'straight, flattened on white' },
+  { src: 'img/examples/premultiplied-alpha/misread.png', label: 'premultiplied read as straight' },
+]} />
+
+## Converting
+
+`premultiplied()` makes a new image whose colors are multiplied by alpha (`c * a / 255`, truncated) and `unpremultiplied()` goes back (`c * 255 / a`, and zeros where alpha is 0). Only RGBA and gray-with-alpha pictures change; the other formats come back as a copy. The conversion is not exact: where alpha is small, the multiplication throws low bits of the color away, and they cannot be got back. The example prints the worst error of the whole picture and the alpha it happened at: the rim, not the solid disc.
+
+## The mistake
+
+An `Image` **does not remember** that it was premultiplied, and `blend`, the encoders and `resize` all expect straight alpha. If you write premultiplied pixels to a PNG, or blend them, the soft edge comes out too dark, as in the second picture: the color was already multiplied once and is multiplied again. Call `unpremultiplied()` before using the result as an ordinary image.
+
+## The type that cannot be misread
+
+`PremultipliedImage` is for the buffers that rasterizers draw into. It is a separate type on purpose: one 32-bit word `0xAARRGGBB` per pixel, rows `stride` bytes apart, and none of the straight-alpha calls (no `blend`, no encoder, no `resize`), so it cannot be used by mistake. `from_image` converts in (a gray or RGB picture is taken as opaque RGBA) and `to_image` converts back to straight RGBA.
+
+<Only lang="python">`numpy.asarray(p)` gives a `(height, width)` view of 32-bit words, with no copy, for a rasterizer written in NumPy. Keep `p` alive while you use it.</Only>
+<Only lang="cpp">`wrap(width, height, data, stride, keep_alive)` makes one around memory somebody else owns, `data()` and `stride()` hand the buffer to a rasterizer, and `into_image()` turns a finished render into an `image` without copying when it owns its pixels, which is how a large render leaves a rasterizer.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['To premultiplied', '`img.premultiplied()`', '`img.premultiplied()`'],
+  ['Back to straight', '`img.unpremultiplied()`', '`img.unpremultiplied()`'],
+  ['The separate type', '`stb.PremultipliedImage.from_image(img)`', '`stb::premultiplied_image::from_image(img)`'],
+  ['Back to an Image', '`p.to_image()`', '`p.to_image()`, `std::move(p).into_image()`'],
+  ['Its size', '`p.width`, `p.height`, `p.stride`', '`p.width()`, `p.height()`, `p.stride()`'],
+]} />

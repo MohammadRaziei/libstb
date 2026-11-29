@@ -1,0 +1,42 @@
+---
+id: look-up-tables
+title: Look-up tables
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Every tone operation of an 8-bit picture, [gamma](tone.mdx), levels, contrast curves, inversion, posterizing, is a function of one pixel value, and a pixel value has only 256 possibilities. So the fast way to apply one is to compute the answer for each of the 256 levels once, put them in a table, and replace every pixel by the table entry of its value. That is a **look-up table**, and `apply_lut` applies one at the speed of reading memory, however slow the function was.
+
+<Lang name="look-up-tables" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/look-up-tables/invert.png', label: 'invert' },
+  { src: 'img/examples/look-up-tables/posterize.png', label: 'posterize, 4 levels' },
+  { src: 'img/examples/look-up-tables/solarize.png', label: 'solarize' },
+  { src: 'img/examples/look-up-tables/smooth.png', label: 'smooth S curve' },
+]} />
+
+## The table
+
+<Only lang="python">A table is 256 bytes: a `bytes` object, a `bytearray` or a `uint8` array of shape `(256,)`. Entry `v` is the new value of every pixel that has the value `v`.</Only>
+<Only lang="cpp">A table is a `stb::mat8u` of 256 by 1. Entry `(v, 0)` is the new value of every pixel that has the value `v`.</Only>
+
+With one table, every channel of the picture goes through it, alpha too: `apply_lut` is plain arithmetic on the numbers and nothing in it knows what a channel is. With one table for each channel (as many tables as channels, side by side) each channel has its own, which is how you change only red. For a 16-bit picture the table has 65 536 entries.
+
+## Ready-made tables
+
+`gamma_lut(g)` and `levels_lut(in_black, in_white, g, out_black, out_white)` are the tables of `gamma` and `levels`, with the same arguments, and the example shows that the table gives the very same picture as the function. Making them yourself costs the same as the 256 evaluations, so for a picture or two there is no gain; the table pays when you apply it to many pictures, to the frames of a video, or when your function is slow.
+
+<Only lang="python">`gamma_lut` and `levels_lut` return NumPy arrays, so they need `pip install "libstb[numpy]"`; a table you make from bytes needs nothing.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Apply a table', '`stb.apply_lut(img, table)`, `img.apply_lut(table)`', '`stb::apply_lut(img, table)`'],
+  ['A table by hand', '`bytes(f(v) for v in range(256))`', '`stb::mat8u t(256, 1); t(v, 0) = ...`'],
+  ['The table of gamma', '`stb.gamma_lut(g)`', '`stb::gamma_lut(g)`'],
+  ['The table of levels', '`stb.levels_lut(in_black, in_white, g, out_black, out_white)`', '`stb::levels_lut(in_black, in_white, g, out_black, out_white)`'],
+]} />

@@ -41,7 +41,7 @@ ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(Path(stb.__
 SIZES = {"resize": {"tiny.png": (64, 64), **{f"{n}.png": (256, 256) for n in ("nearest", "linear", "cubic", "bspline", "mitchell")}}}
 
 # The Python packages a topic imports besides libstb: its tests are skipped where they are missing (some wheels have no NumPy, as in the other tests).
-NEEDS = {"numpy": ["numpy"], "dlpack": ["numpy"], "pillow": ["numpy", "PIL"], "components": ["numpy"]}
+NEEDS = {"numpy": ["numpy"], "dlpack": ["numpy"], "pillow": ["numpy", "PIL"], "components": ["numpy"], "look-up-tables": ["numpy"]}
 
 TOPICS = sorted(t for t, files in prepare.collect().items() if "main" in files)
 

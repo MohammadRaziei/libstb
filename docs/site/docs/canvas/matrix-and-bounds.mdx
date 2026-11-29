@@ -1,0 +1,48 @@
+---
+id: matrix-and-bounds
+title: Matrices and bounds
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+[Vector outlines](vector-outlines.mdx) and [warps](../processing/warp.mdx) both move points through a **matrix**, and a drawing program has to know how big a shape is. This page is the part of that API that is not about drawing: map points and boxes, combine and undo transforms, and measure an outline.
+
+<Lang name="matrix-and-bounds" />
+
+<Compare size={260} items={[{ src: 'img/examples/matrix-and-bounds/bounds.png', label: 'the control box (red) and the exact box (blue)' }]} />
+
+## The matrix
+
+A matrix is a 2D affine transform in the SVG convention: `x' = a x + c y + e` and `y' = b x + d y + f`. A new one is the identity. You build one by calls, `translate`, `rotate` (radians, clockwise on a screen whose y grows downwards), `scale` and `shear`, and each call changes the matrix so that its operation is applied to a point **first**, before everything the matrix did already. The chain reads like the SVG `transform` attribute, from right to left: `translate(100, 50).rotate(0.5).scale(2, 2)` scales a point, then rotates it, then moves it.
+
+`translation`, `scaling`, `rotation` and `shearing` make a matrix of one kind in one call, with no chain.
+
+## Mapping
+
+- **map(x, y)** returns where a point goes. `map_points` does the same for many points, with the same arithmetic.
+- **map_rect(x0, y0, x1, y1)** returns the box around the four mapped corners of a box. After a rotation it is **larger** than the box it started from, because the rotated box is not aligned any more.
+
+## Combining
+
+`a.then(b)` applies `a` first and `b` second. That is the same as a chain read the other way: `scaling(2).then(translation(5, 0))` doubles and then moves by 5, so the point (1, 0) goes to (7, 0), as the example prints. `inverse()` returns the matrix that undoes this one, and nothing, <Only lang="python">`None`</Only><Only lang="cpp">an empty `std::optional`</Only>, when there is none: a matrix that flattens the plane has no inverse. `is_identity` tells whether a matrix does nothing at all.
+
+## Bounds of an outline
+
+An outline has two boxes. `bounds` is the box around **all its points**, the control points of the curves included, and it is cheap. `tight_bounds` is the exact box of **what the outline draws**: the extremes of the curves, not their control points. It is always inside `bounds`, and the picture shows the difference on the heart, whose control points lie well outside the curve. Both are empty for an empty outline.
+
+`current_point` is where the next `line_to` would start, and `transformed(matrix)` returns a copy of the outline moved through a matrix, so you can measure the result without drawing it.
+
+## API at a glance
+
+<Differ rows={[
+  ['A matrix', '`stb.Matrix().translate(x, y).rotate(a).scale(sx, sy)`', '`stb::matrix().translate(x, y).rotate(a).scale(sx, sy)`'],
+  ['One kind in one call', '`stb.Matrix.rotation(a)`, `translation`, `scaling`, `shearing`', '`stb::matrix::rotation(a)`, `translation`, `scaling`, `shearing`'],
+  ['A point', '`m.map(x, y)`, `m.map_points(points)`', '`m.map(x, y)`, `m.map(src, dst, n)`'],
+  ['A box', '`m.map_rect(x0, y0, x1, y1)`', '`m.map_rect({x0, y0, x1, y1})`'],
+  ['Combine, undo', '`a.then(b)`, `m.inverse()`, `m.is_identity`', '`a.then(b)`, `m.inverse()`, `m.is_identity()`'],
+  ['Boxes of an outline', '`o.bounds`, `o.tight_bounds`', '`o.bounds()`, `o.tight_bounds()`'],
+  ['The pen, a moved copy', '`o.current_point`, `o.transformed(m)`', '`o.current_point()`, `o.transformed(m)`'],
+]} />
