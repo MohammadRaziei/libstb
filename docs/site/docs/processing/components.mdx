@@ -1,0 +1,46 @@
+---
+id: components
+title: Connected components
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A mask says which pixels are white. **Connected components** say which white pixels belong to the same piece: pixels that touch are one piece, and each piece gets a number. It is how you count objects in a picture, measure them and find where they are.
+
+<Lang name="components" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/components/mask.png', label: 'the cleaned mask' },
+  { src: 'img/examples/components/boxes.png', label: 'a box around each large piece' },
+]} />
+
+## The result
+
+`connected_components(mask)` returns the number of pieces, a label map the size of the picture (0 for the background and 1 to `count` for the pieces), and one record of statistics for each piece:
+
+- the **area**, the number of pixels;
+- the **bounding box**, as the x and y of the top-left pixel, the width and the height;
+- the **center of mass**, the mean of the positions of its pixels.
+
+<Only lang="python">`stats` and `labels` are NumPy arrays, so they need `pip install "libstb[numpy]"`. Each row of `stats` is `area, x, y, width, height, cx, cy`, and row `i` describes the piece labelled `i + 1`. `count` needs nothing.</Only>
+<Only lang="cpp">`stats[i]` describes the piece labelled `i + 1`, and `labels` is a one-channel `mat32i`.</Only>
+
+## Connectivity
+
+With four-connectivity (`four`, the default) two white pixels are in one piece only if they share a side. With eight (`eight`) they are also in one piece when they touch at a corner. Eight joins thin diagonal lines into one piece, and four keeps them apart.
+
+## Clean the mask first
+
+A mask straight from a threshold has specks and holes, and every speck is a piece of its own. The example removes them with a [morphological opening](morphology.mdx) before it counts. Filtering the pieces by area, as the last step does, is the other half of the same job.
+
+## API at a glance
+
+<Differ rows={[
+  ['Find the pieces', '`stb.connected_components(mask, connectivity="four")`', '`stb::connected_components(mask, stb::connectivity::four)`'],
+  ['How many', '`pieces.count`', '`pieces.count`'],
+  ['Statistics', '`pieces.stats`, a NumPy array', '`pieces.stats`, a `std::vector<stb::component_stat>`'],
+  ['The label map', '`pieces.labels`, a NumPy array', '`pieces.labels`, a `stb::mat32i`'],
+]} />

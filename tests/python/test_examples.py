@@ -40,6 +40,9 @@ ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(Path(stb.__
 # the sizes a topic promises on its page: {topic: {file: (width, height)}}
 SIZES = {"resize": {"tiny.png": (64, 64), **{f"{n}.png": (256, 256) for n in ("nearest", "linear", "cubic", "bspline", "mitchell")}}}
 
+# The Python packages a topic imports besides libstb: its tests are skipped where they are missing (some wheels have no NumPy, as in the other tests).
+NEEDS = {"numpy": ["numpy"], "dlpack": ["numpy"], "pillow": ["numpy", "PIL"], "components": ["numpy"]}
+
 TOPICS = sorted(t for t, files in prepare.collect().items() if "main" in files)
 
 
@@ -91,6 +94,11 @@ def run_cpp(topic, work):
     return run / "out", done.stdout
 
 
+def need(topic):
+    for module in NEEDS.get(topic, []):
+        pytest.importorskip(module)
+
+
 def test_inventory():
     assert TOPICS, "no example found"
     assert prepare.cmd_check() == 0
@@ -98,6 +106,7 @@ def test_inventory():
 
 @pytest.mark.parametrize("topic", TOPICS)
 def test_python_example(topic, tmp_path):
+    need(topic)
     out, stdout = prepare.run_python(topic, tmp_path, env=ENV)
     made = pictures(out)
     for name in made:
@@ -112,6 +121,7 @@ def test_python_example(topic, tmp_path):
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="CMake is not installed")
 @pytest.mark.parametrize("topic", [t for t in TOPICS if not prepare.python_only(t)])
 def test_cpp_example_does_what_python_does(topic, tmp_path):
+    need(topic)
     (tmp_path / "py").mkdir()
     (tmp_path / "cpp").mkdir()
     py_out, py_text = prepare.run_python(topic, tmp_path / "py", env=ENV)

@@ -1,0 +1,46 @@
+---
+id: superpixels
+title: Superpixels
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A superpixel is a small compact region of a picture whose pixels look alike. A picture of a quarter of a million pixels becomes a few hundred regions that follow the edges of the objects, which is a much smaller thing to feed to a segmentation, a labelling tool or a classifier. libstb cuts a picture in about `count` such regions.
+
+<Lang name="superpixels" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/superpixels/borders.png', label: 'borders (SLICO)' },
+  { src: 'img/examples/superpixels/mean_color.png', label: 'mean color of each region' },
+  { src: 'img/examples/superpixels/squarer.png', label: 'SLIC, compactness 30' },
+]} />
+
+## The methods
+
+- **slico**, the default, is SLIC where every region adapts its own compactness, so there is nothing to tune.
+- **slic** is k-means on color and position, with one compactness for every region.
+- **snic** makes one pass over the pixels in order of distance: no iterations, and the regions are connected by construction.
+- **sicle** starts from many more seeds than regions and drops the least relevant ones, run after run. It follows edges closely and gives exactly `count` regions.
+
+`compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. It is not used by `sicle`. The number of regions that comes out is close to `count` but is not exactly it, except for `sicle`.
+
+## The result
+
+The result is a map of which region every pixel is in, with:
+
+- `count`, the number of regions, and `label(x, y)`, the region of a pixel;
+- `boundaries(color)`, an RGBA image that is transparent except where a region ends;
+- `overlay(img, color)`, the picture with the borders drawn in (red by default);
+- `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone.
+
+## API at a glance
+
+<Differ rows={[
+  ['Cut a picture', '`stb.superpixels(img, count=, compactness=, method=)`', '`stb::superpixel(img, count).method(...).compactness(...).run()`'],
+  ['The methods', '`"slico"`, `"slic"`, `"snic"`, `"sicle"`', '`stb::superpixel_method::slico`, `slic`, `snic`, `sicle`'],
+  ['Count, label of a pixel', '`regions.count`, `regions.label(x, y)`', '`regions.count()`, `regions.label(x, y)`'],
+  ['Borders', '`regions.overlay(img, color)`, `regions.boundaries(color)`', '`regions.overlay(img, color)`, `regions.boundaries(color)`'],
+  ['Mean colors', '`regions.mean_color(img)`', '`regions.mean_color(img)`'],
+]} />

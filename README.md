@@ -499,10 +499,11 @@ on yours.
 
 - [`docs/guide.md`](docs/guide.md): the full reference (every call, SIMD, threads, EXIF, DLPack,
   Pillow, errors, logging, design and source layout).
-- [`docs/site/`](docs/site): the documentation site (Docusaurus), published at https://mohammadraziei.github.io/libstb/: one page per concept with a Python/C++ code switch, and the benchmarks page. Its code is `examples/<topic>/`.
-- [`examples/`](examples): runnable Python scripts, C++ programs and notebooks. They run on the pictures and fonts of
-  [`data/`](data) (photographs, an RGBA picture, a Persian and Latin font; licenses in `data/README.md`), so
-  `python examples/python/05_font_render.py` and the C++ programs work without arguments.
+- [`docs/site/`](docs/site): the documentation site (Docusaurus), published at https://mohammadraziei.github.io/libstb/: one page per concept with a Python/C++ code switch, and a benchmarks chapter. Its code is `examples/<topic>/`.
+- [`examples/`](examples): one folder per topic of the documentation site, `examples/<topic>/python/main.py` and
+  `examples/<topic>/cpp/main.cpp` with a README that names the input files, and notebooks. They run on the pictures and
+  fonts of [`data/`](data) (photographs, an RGBA picture, a JPEG with an EXIF orientation, a Persian and Latin font;
+  licenses in `data/README.md`). `tests/python/test_examples.py` builds and runs every one of them.
 - [`docs/adr/`](docs/adr): why logging works the way it does (three short decision records).
 - [`CHANGELOG.md`](CHANGELOG.md) and [`NOTICE.md`](NOTICE.md).
 
@@ -515,7 +516,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Options: `STB_BUILD_TESTS`, `STB_BUILD_PYTHON`, `STB_BUILD_EXAMPLES` (off by default).
+Options: `STB_BUILD_TESTS`, `STB_BUILD_PYTHON`.
 Targets: `stb_core`, `stb_test`, `stb_benchmark`. The documentation site is built with npm, see
 [`docs/site/README.md`](docs/site/README.md).
 

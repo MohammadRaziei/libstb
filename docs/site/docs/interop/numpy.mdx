@@ -1,0 +1,36 @@
+---
+id: numpy
+title: NumPy
+---
+
+import Lang from '@site/src/components/Lang';
+import Compare from '@site/src/components/Compare';
+
+The Python package has no NumPy dependency, and works without it. With NumPy installed (`pip install "libstb[numpy]"`), an `Image` and an array can be the same memory, and a set of functions takes and returns arrays: `imread`, `imwrite`, `imresize`, and every [filter](../processing/filters.mdx) and [tone](../processing/tone.mdx) function. This page is only for Python. In C++, an image's pixels are `img.data()`, and `stb::image::wrap` builds an image around pixels you already hold.
+
+<Lang name="numpy" />
+
+<Compare size={160} items={[{ src: 'img/examples/numpy/small.png', label: 'imresize(160, 120)' }]} />
+
+## Sharing
+
+`Image(array)` takes a **writable, C-contiguous `uint8` array** of shape `(height, width)` or `(height, width, 1 to 4)` and uses it in place. A write on either side is seen on the other, because there is one block of memory. `img.numpy()` gives the same view the other way.
+
+A read-only array or a strided one (a slice with a step, a flipped view) cannot be shared. It is copied, and the example shows that a later write to the array does not reach the image. `img.copy()` is the explicit way to get an image of your own.
+
+The memory belongs to whoever created it. The `Image` keeps the array alive for as long as the image lives, so there is no way to use the pixels after they are freed.
+
+## Functions that take arrays
+
+`imread(path)` returns a `uint8` array `(H, W, C)` and takes the same options as `Image.open` (`format`, `flip`, `exif_orient`, `max_bytes`). `imwrite(path, array, **options)` picks the format from the extension, and an option that the format does not have is a `ValueError`: `quality` is for JPEG, `compression` for PNG, `rle` for TGA. `imresize(array, width, height)` resizes an array and returns an array.
+
+Many functions of the library take a `uint8` array or a `float32` array (0 to 1) of shape `(H, W)` or `(H, W, C)` in place of an `Image` and give the same kind back. A function that does not understand what it is given says `TypeError`.
+
+Without NumPy, `memoryview(img)` is a zero-copy three-dimensional view, `img.tobytes()` is a copy, and any buffer (a `bytearray`, an `array.array`, a `memoryview`) can be the input of `Image(...)`.
+
+## API at a glance
+
+- `stb.Image(array)` shares a writable C-contiguous `uint8` array, and copies any other.
+- `img.numpy()` is a writable view of the pixels, shape `(H, W, C)`.
+- `stb.imread(path, **options)`, `stb.imwrite(path, array, **options)`, `stb.imresize(array, width, height)`.
+- `img.copy()` is an independent image.

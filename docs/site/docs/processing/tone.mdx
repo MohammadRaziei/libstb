@@ -1,0 +1,51 @@
+---
+id: tone
+title: Tone and contrast
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Tone is how the brightness of a picture is spread between black and white. A picture that is too dark, too flat or too bright can be fixed by moving its levels around. Every call here returns a new image, works on 1 to 4 channels, and never changes an alpha channel.
+
+<Lang name="tone" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/tone/equalize.png', label: 'equalize' },
+  { src: 'img/examples/tone/auto_contrast.png', label: 'auto_contrast (2 %)' },
+  { src: 'img/examples/tone/clahe.png', label: 'clahe' },
+  { src: 'img/examples/tone/gamma.png', label: 'gamma 1.8' },
+  { src: 'img/examples/tone/levels.png', label: 'levels 0.15 to 0.85' },
+  { src: 'img/examples/tone/matched.png', label: 'match_histogram' },
+]} />
+
+## What each one does
+
+- **equalize** spreads the levels so that each is used about as often. It maximizes contrast and can look harsh.
+- **auto_contrast(cutoff)** drops the darkest and brightest `cutoff` percent of the pixels and stretches what is left to the whole range, like Pillow's `ImageOps.autocontrast`.
+- **clahe(clip_limit, tiles_x, tiles_y)** is contrast-limited adaptive equalization: every tile is equalized on its own, with its histogram cut at `clip_limit` times the mean count of a bin (2 to 4 is usual), and each pixel mixes the mappings of its four nearest tiles. It brings out local detail without the harshness of a global equalize.
+- **gamma(g)** brightens the middle tones for a value above 1 and darkens them below 1, and leaves black and white where they are.
+- **levels(in_black, in_white, gamma, out_black, out_white)** is the Levels dialog of an image editor. Every value is a fraction of the full range.
+- **match_histogram(reference)** moves the levels of one picture so that its histogram follows the histogram of another, of any size with the same channels. The astronaut above takes on the tones of the cat.
+
+## Luma or per channel
+
+A color picture keeps its colors when only the brightness changes. The default mode, `luma`, works on the brightness alone, so the hues do not shift. `per_channel` treats red, green and blue separately, which can change the colors. The mode is a parameter of `equalize`, `auto_contrast`, `clahe` and `match_histogram`.
+
+## The histogram
+
+`histogram` counts how many pixels have each level. <Only lang="python">It returns a NumPy array, so it needs `pip install "libstb[numpy]"`.</Only><Only lang="cpp">It returns a `mat32i` of counts.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Equalize', '`stb.equalize(img, mode="luma")`', '`stb::equalize(img, stb::tone_mode::luma)`'],
+  ['Auto contrast', '`stb.auto_contrast(img, cutoff, mode)`', '`stb::auto_contrast(img, cutoff, mode)`'],
+  ['CLAHE', '`stb.clahe(img, clip_limit, tiles_x, tiles_y)`', '`stb::clahe(img, clip_limit, tiles_x, tiles_y)`'],
+  ['Gamma', '`stb.gamma(img, g)`', '`stb::gamma(img, g)`'],
+  ['Levels', '`stb.levels(img, in_black, in_white, g, out_black, out_white)`', '`stb::levels(img, in_black, in_white, g, out_black, out_white)`'],
+  ['Match a histogram', '`stb.match_histogram(img, reference)`', '`stb::match_histogram(img, reference)`'],
+  ['Count levels', '`stb.histogram(img)`', '`stb::histogram(img)`'],
+]} />

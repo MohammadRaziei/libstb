@@ -1,0 +1,43 @@
+---
+id: warp
+title: Warp
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A warp builds a new picture by looking each of its pixels up in the source through a transform. `warp_affine` takes a [matrix](../canvas/vector-outlines.mdx) (translate, rotate, scale, shear, which keep parallel lines parallel). `warp_perspective` takes a **homography**, a projective transform that can also make parallel lines meet, which is what a camera does to a rectangle seen at an angle.
+
+<Lang name="warp" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/warp/rotated.png', label: 'affine, edge zero' },
+  { src: 'img/examples/warp/rotated_clamp.png', label: 'affine, edge clamp' },
+  { src: 'img/examples/warp/leaning.png', label: 'perspective' },
+  { src: 'img/examples/warp/straightened.png', label: 'a card straightened' },
+]} />
+
+## The convention
+
+The transform takes a point of the **source** to a point of the **result**, in the canvas convention of `Matrix`: the center of pixel (x, y) is the point (x + 0.5, y + 0.5), so the identity returns the picture and a whole-number translation moves it by exactly that many pixels. Each call on a matrix chain applies to the point first, so read it from the bottom up, as in the example.
+
+## The result
+
+- `out_width` and `out_height` are the size of the result. Zero, the default, is the size of the picture, each on its own.
+- `edge` says what is read where the transform reaches outside the picture. The default is `zero`: black, or transparent black on an RGBA picture. `clamp` repeats the edge pixels, as in the second picture.
+- `interpolation` is `nearest`, `bilinear` (the default) or `bicubic`. Every channel is sampled on its own, alpha included.
+
+## A homography from four points
+
+`Homography.from_quad(src, dst)` fits the transform that takes four points to four points. Give the corners of a tilted card in the photo as `src` and the corners of a flat rectangle as `dst`, and the warp straightens the card, as in the last picture. It fails for four points that are degenerate, such as three on a line. A homography has `map(x, y)` to follow one point, `inverse()` and `then()` to combine transforms.
+
+## API at a glance
+
+<Differ rows={[
+  ['Affine warp', '`stb.warp_affine(img, matrix, w, h, interpolation=, edge=)`', '`stb::warp_affine(img, matrix, w, h, interpolation, edge)`'],
+  ['Perspective warp', '`stb.warp_perspective(img, homography, w, h)`', '`stb::warp_perspective(img, homography, w, h)`'],
+  ['A homography from points', '`stb.Homography.from_quad(src, dst)`', '`stb::homography::from_quad(src, dst)`, a `std::optional`'],
+  ['Follow a point', '`h.map(x, y)`, a tuple', '`h.map(x, y)`, a `stb::point`'],
+]} />

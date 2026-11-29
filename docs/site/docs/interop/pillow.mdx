@@ -1,0 +1,32 @@
+---
+id: pillow
+title: Pillow
+---
+
+import Lang from '@site/src/components/Lang';
+import Compare from '@site/src/components/Compare';
+
+Pillow has more formats, a drawing module, and a large toolbox of its own. libstb decodes, resizes and encodes faster ([benchmarks](../benchmarks/overview.mdx)). The two can be used together, and a picture can pass between them in one call. Install the bridge with `pip install "libstb[pillow]"`. Pillow is imported only when you call it.
+
+<Lang name="pillow" />
+
+<Compare size={240} items={[{ src: 'img/examples/pillow/pillow_round_trip.png', label: 'libstb, Pillow blur and rectangle, libstb' }]} />
+
+## To Pillow
+
+`img.to_pil()` gives a Pillow image whose mode follows the channel count: `L` for 1, `LA` for 2, `RGB` for 3 and `RGBA` for 4. For `L` and `RGBA` the Pillow image looks at the pixels of the `Image` without a copy, and it is read-only until Pillow first writes to it, when Pillow copies. `LA` and `RGB` are copied. If you want a Pillow image that is surely independent, call `.copy()` on it.
+
+## From Pillow
+
+`Image.from_pil(pil)` reads a Pillow image. It takes the modes that hold 8-bit colors in a way that has an obvious answer, converting `P`, `1`, `CMYK`, `PA` and the like, and refuses the rest, such as `F` (a float image) or the 16- and 32-bit modes, with a `TypeError`, because guessing how to scale them would give wrong pictures. `Image(pil)`, the constructor, is stricter still and takes only `L`, `LA`, `RGB` and `RGBA`, so a palette image is never read as if its indices were colors.
+
+Both directions also work through NumPy's `__array_interface__`, which Pillow speaks: `PILImage.fromarray(img)` and `stb.Image(pil)` need no method of libstb's.
+
+## What to use where
+
+Decode, resize and encode with libstb. Filters that libstb does not have, drawing with Pillow's text and shapes, and formats libstb does not write (WebP, TIFF) are Pillow's. The example blurs and draws with Pillow in the middle of a libstb pipeline and brings the result back.
+
+## API at a glance
+
+- `img.to_pil()`, `stb.Image.from_pil(pil)`.
+- `stb.Image(pil)` for `L`, `LA`, `RGB` and `RGBA` only.

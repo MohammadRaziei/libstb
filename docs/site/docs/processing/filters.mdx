@@ -1,0 +1,53 @@
+---
+id: filters
+title: Filters
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A filter looks at the neighbourhood of every pixel and writes a new value. Each one returns a new image and leaves its input alone, works on 1 to 4 channels (an alpha channel is carried along, not filtered), and has SIMD and threaded paths that give the same bytes on every machine.
+
+<Lang name="filters" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/filters/gaussian.png', label: 'gaussian_blur' },
+  { src: 'img/examples/filters/box.png', label: 'box_blur' },
+  { src: 'img/examples/filters/median.png', label: 'median_filter' },
+  { src: 'img/examples/filters/bilateral.png', label: 'bilateral_filter' },
+  { src: 'img/examples/filters/unsharp.png', label: 'unsharp_mask' },
+  { src: 'img/examples/filters/pixelize.png', label: 'pixelize' },
+  { src: 'img/examples/filters/canny.png', label: 'canny' },
+]} />
+
+## What each one does
+
+- **gaussian_blur(sigma)** blurs with a Gaussian of the given standard deviation in pixels. It is the one to reach for first.
+- **box_blur(radius)** averages the square of side `2 * radius + 1`. It is the fastest blur and a little blocky.
+- **median_filter(radius)** takes the median of the same square, per channel. It removes isolated noise (salt and pepper) and keeps edges.
+- **bilateral_filter(radius, sigma_space, sigma_range)** smooths without blurring edges: a neighbour counts less the farther it is (`sigma_space`, in pixels) and the more its color differs (`sigma_range`, as a fraction of the full range, 0 to 1).
+- **unsharp_mask(sigma, amount, threshold)** sharpens by adding back `amount` times the difference from a blur. An amount of 1 is "100 %" of Pillow's UnsharpMask. A difference below `threshold` is left alone.
+- **pixelize(block_w, block_h)** replaces every block by its mean.
+- **canny(low, high, sigma)** returns the edges as a gray mask. It blurs by `sigma`, takes the Sobel gradient, thins it to a ridge and keeps a ridge point whose magnitude reaches `high`, or reaches `low` and connects to such a point. The limits are fractions from 0 to 1.
+
+Other filters of the same kind are `guided_filter`, `convolve` with your own kernel, and `sobel` and `scharr` for the gradients.
+
+## The edge
+
+Near the border a filter reaches for pixels that do not exist. `edge` says what to read there: `clamp` (the nearest edge value repeats, the default), `reflect`, `mirror`, `wrap` or `zero`. The last line of the output compares two choices.
+
+## API at a glance
+
+<Differ rows={[
+  ['Gaussian blur', '`stb.gaussian_blur(img, sigma, edge=)`', '`stb::gaussian_blur(img, sigma, edge)`'],
+  ['Box blur', '`stb.box_blur(img, radius)`', '`stb::box_blur(img, radius)`'],
+  ['Median', '`stb.median_filter(img, radius)`', '`stb::median_filter(img, radius)`'],
+  ['Bilateral', '`stb.bilateral_filter(img, radius, sigma_space, sigma_range)`', '`stb::bilateral_filter(img, radius, sigma_space, sigma_range)`'],
+  ['Unsharp mask', '`stb.unsharp_mask(img, sigma, amount, threshold)`', '`stb::unsharp_mask(img, sigma, amount, threshold)`'],
+  ['Pixelize', '`stb.pixelize(img, block_w, block_h)`', '`stb::pixelize(img, block_w, block_h)`'],
+  ['Canny', '`stb.canny(img, low, high, sigma)`', '`stb::canny(img, low, high, sigma)`'],
+  ['Edge mode', '`edge="mirror"`', '`stb::edge_mode::mirror`'],
+  ['In place', '`stb.unsharp_mask_inplace(img, ...)`', '`stb::unsharp_mask(std::move(img), ...)` works on the pixels it is given'],
+]} />

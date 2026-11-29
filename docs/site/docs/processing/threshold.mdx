@@ -1,0 +1,35 @@
+---
+id: threshold
+title: Threshold
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Thresholding turns a gray picture into a **mask**: a picture whose pixels are 255 (yes) or 0 (no). It is the first step of most pipelines that count, measure or cut out things, because the next steps ([morphology](morphology.mdx), [components](components.mdx)) work on masks.
+
+<Lang name="threshold" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/threshold/fixed.png', label: 'fixed level 128' },
+  { src: 'img/examples/threshold/otsu.png', label: 'Otsu level' },
+  { src: 'img/examples/threshold/adaptive.png', label: 'adaptive, mean' },
+]} />
+
+## Three ways to choose the level
+
+- **A fixed level.** `threshold(img, t)` gives 255 where the value is above `t` and 0 where it is at or below it. It works when the lighting is even and you know the level.
+- **Otsu's level.** `otsu_threshold(img)` returns the level that best separates the pixels into a dark and a bright group, from the histogram of the picture. Use it when the level changes from picture to picture.
+- **A local level.** `adaptive_threshold(img, radius, offset, method)` compares each pixel with the mean (`mean`) or the Gaussian-weighted mean (`gaussian`, the default) of the square of side `2 * radius + 1` around it: white where the pixel is above that local level minus `offset`. It copes with uneven lighting, a shadow across a page, where no single level works.
+
+All three take one channel, so convert a color picture to gray first ([channels and alpha](../image/channels-and-alpha.mdx)). `invert` swaps the result: 255 where it was 0.
+
+## API at a glance
+
+<Differ rows={[
+  ['Fixed level', '`stb.threshold(img, t, invert=False)`', '`stb::threshold(img, std::uint8_t(t), invert)`'],
+  ['Otsu level', '`stb.otsu_threshold(img)`, an `int`', '`stb::otsu_threshold(img)`'],
+  ['Local level', '`stb.adaptive_threshold(img, radius, offset, method, invert)`', '`stb::adaptive_threshold(img, radius, offset, stb::adaptive_method::mean)`'],
+]} />

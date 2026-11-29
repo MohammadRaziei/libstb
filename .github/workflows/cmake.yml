@@ -71,7 +71,7 @@ jobs:
 
     - name: Build and install libstb
       working-directory: .
-      run: pip install . pytest
+      run: pip install ".[numpy,pillow]" pytest
 
     - name: Examples build, run and write what their pages show
       working-directory: .

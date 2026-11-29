@@ -1,0 +1,37 @@
+---
+id: metrics
+title: Metrics
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+
+How different are two pictures? A person looks and says "about the same". A program needs a number, to test an encoder, to pick a JPEG quality, or to check that a refactor did not change the output. libstb has four.
+
+<Lang name="metrics" />
+
+## The four numbers
+
+| Metric | What it measures | Better is |
+| --- | --- | --- |
+| `mae` | the mean absolute difference, in levels (0 to 255) | lower |
+| `mse` | the mean squared difference; large errors count much more | lower |
+| `psnr` | the peak signal to noise ratio in decibels, made from the MSE | higher |
+| `ssim` | structural similarity: compares local luminance, contrast and structure, 1 for identical | higher, up to 1 |
+
+MAE and MSE are plain arithmetic and say how far the numbers moved. PSNR is the MSE on a logarithmic scale and is the usual way to compare codecs. SSIM was made to follow what the eye notices, so a blur, which moves few numbers but loses structure, scores worse on SSIM than a JPEG with the same MAE.
+
+The two pictures need the same size and the same channels. PSNR of two identical pictures is infinite, so test with a copy that is a little different.
+
+<Only lang="python">`ssim_map` gives the per-pixel SSIM as a NumPy array, so you can see where two pictures differ.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Mean absolute error', '`stb.mae(a, b)`', '`stb::mae(a, b)`'],
+  ['Mean squared error', '`stb.mse(a, b)`', '`stb::mse(a, b)`'],
+  ['Peak signal to noise', '`stb.psnr(a, b)`', '`stb::psnr(a, b)`'],
+  ['Structural similarity', '`stb.ssim(a, b)`', '`stb::ssim(a, b)`'],
+  ['Where they differ', '`stb.ssim_map(a, b)`, a NumPy array', '`stb::ssim_map(a, b)`'],
+]} />

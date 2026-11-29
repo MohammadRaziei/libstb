@@ -6,7 +6,7 @@
 
 به خواسته‌ی صاحب پروژه: `docs/` قدیمی دور ریخته شد، `docs/site` از httpp کپی و با sed به libstb تبدیل شد، بعد بقیه اصلاح شد. جزئیات و دلیل‌ها در `docs/adr/0004-docs-site.md`.
 - نگه داشته شد: `docs/guide.md`، `docs/adr/`، `docs/images/` (README، تست‌ها و کامنت‌های کد بهشون لینک دارن) و بنچمارک‌ها به‌شکل یک فصل (`docs/benchmarks/`، ۹ صفحه، کامپوننت‌ها در `src/components/benchmarks/Sections.tsx` از `benchmarks/outputs/benchmark.json`؛ `Bench` httpp فرمت دیگه‌ای می‌خونه).
-- مثال: `examples/resize/{python,cpp}/main.*` + README؛ عکس‌های صفحه خروجی همین مثال‌اند (`docs/site/static/img/resize/`) و تست مقایسه‌شون می‌کنه.
+- مثال‌ها: `examples/<topic>/{python,cpp}/main.*` + README (خط `Inputs:` و برای سه topic‌ی Interop خط `Python only:`)؛ عکس‌ها و خروجی چاپی صفحه‌ها توی CI از اجرای همین مثال‌ها ساخته می‌شن (`prepare.py figures`)، کامیت نمی‌شن؛ `tests/python/test_examples.py` چاپ و بایت‌های C++ و Python رو یکی می‌خواد. ۳۲ topic در ۸ فصل نوشته شده؛ اسکریپت‌های شماره‌دار قدیمی `examples/python` و `examples/cpp` و `STB_BUILD_EXAMPLES` حذف شدن.
 - CI: job `build-docs` در `cmake.yml` سایت رو می‌سازه و artifact `cmake-documentation` می‌ده؛ `deploy-pages` در orchestrator همراه coverage منتشرش می‌کنه (pages.yml جدا نذاشتم تا coverage گم نشه).
 - حذف‌شده: Doxygen، Sphinx، `docs/snippets`، `STB_BUILD_DOCS`، هدف‌های `stb_docs*`، `make_showcase.py`، صفحه‌ی اصلی قدیمی (landing) و قالب‌های `libstb-docs.css`.
 - **باز:** فقط درس resize هست؛ مرجع API نداریم؛ صفحه‌ی اصلی و رنگ‌ها توی مرورگر دیده نشدن؛ اولین اجرای CI و deploy دیده نشده.

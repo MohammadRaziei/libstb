@@ -1,0 +1,39 @@
+---
+id: color-spaces
+title: Color spaces
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+RGB is how a screen makes color, and it is not how people describe it. Other spaces separate the parts: **HSV** and **HSL** split a color into hue (which color), saturation (how vivid) and value or lightness (how bright), and **YCbCr**, the space of JPEG, splits brightness (Y) from two color-difference channels. `convert_color` moves a picture from one space to another.
+
+<Lang name="color-spaces" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/color-spaces/hue.png', label: 'hue' },
+  { src: 'img/examples/color-spaces/saturation.png', label: 'saturation' },
+  { src: 'img/examples/color-spaces/value.png', label: 'value' },
+  { src: 'img/examples/color-spaces/boosted.png', label: 'saturation boosted' },
+  { src: 'img/examples/color-spaces/luma.png', label: 'Y of YCbCr' },
+]} />
+
+## How the channels are stored
+
+The picture keeps its type and size, and its three channels now hold the values of the new space: (H, S, V), (H, S, L), (Y, Cb, Cr) or back to (R, G, B). It takes 3 or 4 channels, and an alpha channel is never changed. In 8 bits every channel runs from 0 to 255 and the hue has 256 steps for the full turn. A float image uses 0 to 1 and the hue is a fraction of a turn. YCbCr is the full-range BT.601 of JPEG.
+
+## Working in a space
+
+The pattern in the example is the useful one: convert, `split` into planes, change one plane with any single-channel tool, `merge` the planes and convert back. Here a gamma below 1 on the saturation plane makes the colors more vivid without touching the hue or the brightness, which is hard to do in RGB.
+
+The hue plane looks odd because hue is an angle: red sits at both ends of the scale, so the dark and the bright pixels next to each other can be the same color.
+
+## API at a glance
+
+<Differ rows={[
+  ['Convert', '`stb.convert_color(img, "rgb", "hsv")`', '`stb::convert_color(img, stb::color_space::rgb, stb::color_space::hsv)`'],
+  ['The spaces', '`"rgb"`, `"hsv"`, `"hsl"`, `"ycbcr"`', '`color_space::rgb`, `hsv`, `hsl`, `ycbcr`'],
+  ['Planes', '`img.split()`, `stb.Image.merge([...])`', '`img.split()`, `stb::image::merge(...)`'],
+  ['In place', '`stb.convert_color_inplace(img, from, to)`', '`stb::convert_color(std::move(img), from, to)`'],
+]} />

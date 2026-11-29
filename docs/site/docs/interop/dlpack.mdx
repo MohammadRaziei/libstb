@@ -1,0 +1,34 @@
+---
+id: dlpack
+title: DLPack
+---
+
+import Lang from '@site/src/components/Lang';
+import Compare from '@site/src/components/Compare';
+
+DLPack is the standard way for array libraries to hand a block of memory to each other without copying it: NumPy, PyTorch, JAX and CuPy all speak it. An `Image` is a DLPack object, so `numpy.from_dlpack(img)`, `torch.from_dlpack(img)` and `jax.numpy.from_dlpack(img)` give you the pixels directly. This page is only for Python.
+
+<Lang name="dlpack" />
+
+<Compare size={192} items={[{ src: 'img/examples/dlpack/roundtrip.png', label: 'out/roundtrip.png' }]} />
+
+## The layout
+
+The layout is fixed: `uint8`, shape `(height, width, channels)`, on the CPU. libstb does not guess what a model wants. A network usually takes `(channels, height, width)` floats between 0 and 1, and that conversion belongs on the framework's side, where it is one line:
+
+```python
+chw = torch.from_dlpack(img).permute(2, 0, 1).float() / 255
+```
+
+## Sharing and copying
+
+The view and the image are the same memory, so a change on one side is seen on the other. A framework that imports DLPack read-only (older NumPy does) gives you a read-only view. NumPy 2.1 and later also accept `from_dlpack(img, copy=True)` for an independent array, and so do PyTorch and JAX.
+
+## Coming back
+
+`Image.from_dlpack(obj)` takes any DLPack object that holds `uint8` pixels of shape `(H, W)` or `(H, W, 1 to 4)` on the CPU. A writable, C-contiguous array is shared and anything else, a read-only array or a strided one, is copied. A model's output is usually `(C, H, W)` floats, so go back to `uint8` `(H, W, C)` first, for instance `(t.clamp(0, 1) * 255).byte().permute(1, 2, 0).contiguous()`. An object that is not a DLPack one is a `TypeError`.
+
+## API at a glance
+
+- `numpy.from_dlpack(img)`, `torch.from_dlpack(img)`, `jax.numpy.from_dlpack(img)`, `cupy.from_dlpack(img)`.
+- `stb.Image.from_dlpack(obj)`.

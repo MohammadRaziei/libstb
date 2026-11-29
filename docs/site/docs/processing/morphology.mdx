@@ -1,0 +1,47 @@
+---
+id: morphology
+title: Morphology
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Morphology changes the **shape** of the white parts of a mask. Every pixel looks at a small neighbourhood, the **structuring element**, and takes the smallest or the largest value in it. That is all there is to **erosion** (the smallest: white shrinks) and **dilation** (the largest: white grows), and the other operations are made from those two.
+
+<Lang name="morphology" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/morphology/mask.png', label: 'the mask' },
+  { src: 'img/examples/morphology/erode.png', label: 'erode' },
+  { src: 'img/examples/morphology/dilate.png', label: 'dilate' },
+  { src: 'img/examples/morphology/open.png', label: 'open' },
+  { src: 'img/examples/morphology/close.png', label: 'close' },
+  { src: 'img/examples/morphology/gradient.png', label: 'gradient' },
+  { src: 'img/examples/morphology/top_hat.png', label: 'top hat (on gray)' },
+]} />
+
+## The operations
+
+- **erode** removes white specks smaller than the element and thins the shapes.
+- **dilate** fills black holes smaller than the element and thickens the shapes.
+- **morph_open** is erode and then dilate: it removes small specks and keeps the shapes at their size.
+- **morph_close** is dilate and then erode: it fills small holes and keeps the shapes at their size.
+- **morph_gradient** is dilate minus erode: the outline of every shape.
+- **top_hat** is the picture minus its opening: the bright details smaller than the element. **black_hat** is the closing minus the picture: the dark details.
+
+## The structuring element
+
+`structuring_element(shape, width, height)` makes one: a `rect`, an `ellipse` or a `cross`, with odd sides (the height is the width when you leave it out). Any odd-sized gray image with non-zero members works as an element too. A bigger element removes bigger specks and rounds the shapes more.
+
+All of them work on masks and, with the same meaning, on the gray levels of a picture, and they take an `edge` mode like the [filters](filters.mdx).
+
+## API at a glance
+
+<Differ rows={[
+  ['The element', '`stb.structuring_element("ellipse", w, h)`', '`stb::structuring_element(stb::morph_shape::ellipse, w, h)`'],
+  ['Erode, dilate', '`stb.erode(img, se)`, `stb.dilate(img, se)`', '`stb::erode(img, se)`, `stb::dilate(img, se)`'],
+  ['Open, close', '`stb.morph_open(img, se)`, `stb.morph_close(img, se)`', '`stb::morph_open(img, se)`, `stb::morph_close(img, se)`'],
+  ['Gradient', '`stb.morph_gradient(img, se)`', '`stb::morph_gradient(img, se)`'],
+  ['Hats', '`stb.top_hat(img, se)`, `stb.black_hat(img, se)`', '`stb::top_hat(img, se)`, `stb::black_hat(img, se)`'],
+]} />

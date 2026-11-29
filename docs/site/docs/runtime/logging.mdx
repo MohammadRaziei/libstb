@@ -1,0 +1,41 @@
+---
+id: logging
+title: Logging
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+
+libstb tells you what it decided on every call, when you ask: which SIMD backend ran, how many threads, the sizes of what it decoded. It does so through a logger named `libstb`, with children such as `libstb.decode`, `libstb.resize` and `libstb.simd`. Nothing is printed unless a level lets the messages through. Warnings and worse reach stderr by default.
+
+<Lang name="logging" />
+
+## In Python
+
+<Only lang="python">The logger is a plain `logging.getLogger("libstb")`. Everything you know about the standard `logging` module applies: levels, handlers, formatters, filters, `basicConfig`, a handler that writes a file. Importing `libstb` connects the C++ messages to it. `stb.logging_bridge(False)` disconnects them, and then libstb goes back to its own output (the `LIBSTB_LOG` variable and stderr), and the C++ side does not even format the messages.</Only>
+<Only lang="cpp">Switch to Python in the top bar for how this works with the standard `logging` module.</Only>
+
+## In C++
+
+<Only lang="cpp">`stb::logging` has the same shape as Python's module on purpose: `get_logger("libstb")` is `logging.getLogger("libstb")`, a logger has a level and handlers, a handler has a formatter, and the names form a tree with dots (`libstb` is the parent of `libstb.decode`). The handlers that come with it are `stream_handler` (a `FILE*`), `file_handler`, `callback_handler` (a function that gets every record) and `null_handler`. A record carries the logger's name, the level, the text, the time and the thread. The format of a message follows `printf`, and the format of a line follows Python's `%(asctime)s %(levelname)s %(message)s` fields.</Only>
+<Only lang="python">Switch to C++ in the top bar for the C++ side of the same design.</Only>
+
+## Levels
+
+From the quietest to the loudest: `debug`, `info`, `warning`, `error`, `critical`. A logger passes a message whose level is at or above its own. libstb logs what it decided at `debug`, so set `debug` on `libstb` to see it, and `critical` to hear nothing.
+
+## Your own messages
+
+The `myapp` logger in the example is yours and not libstb's. It goes through the same machinery, so one handler and one format can serve your code and the library's.
+
+## API at a glance
+
+<Differ rows={[
+  ['The library logger', '`logging.getLogger("libstb")`', '`stb::logging::get_logger("libstb")`'],
+  ['A level', '`logger.setLevel(logging.DEBUG)`', '`logger.set_level(stb::logging::level::debug)`'],
+  ['A handler', '`logger.addHandler(handler)`', '`logger.add_handler(stb::logging::stream_handler(stderr))`'],
+  ['Every record to a function', 'a `logging.Handler` with `emit`', '`stb::logging::callback_handler(fn)`'],
+  ['A format', '`handler.setFormatter(logging.Formatter(...))`', '`handler.set_formatter(stb::logging::formatter(...))`'],
+  ['Disconnect the bridge', '`stb.logging_bridge(False)`', 'not needed: there is no bridge'],
+]} />

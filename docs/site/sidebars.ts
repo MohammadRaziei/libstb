@@ -30,6 +30,36 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Processing',
+      items: [
+        'processing/filters',
+        'processing/tone',
+        'processing/color-spaces',
+        'processing/threshold',
+        'processing/morphology',
+        'processing/warp',
+        'processing/components',
+        'processing/superpixels',
+        'processing/metrics',
+      ],
+    },
+    {
+      type: 'category',
+      label: 'zlib',
+      items: ['zlib/compress-decompress'],
+    },
+    {
+      type: 'category',
+      label: 'Runtime',
+      items: ['runtime/simd-and-threads', 'runtime/logging'],
+    },
+    {
+      type: 'category',
+      label: 'Interop',
+      items: ['interop/numpy', 'interop/pillow', 'interop/dlpack'],
+    },
+    {
+      type: 'category',
       label: 'Benchmarks',
       items: [
         'benchmarks/overview',
