@@ -1,0 +1,47 @@
+---
+id: in-place-editing
+title: In-place editing
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Most functions of libstb give you a **new** picture and leave the one you passed in as it was. That is the safe default, and it costs one more buffer the size of the picture. The tone, morphology, unsharp mask and color space functions have a second way: they change the pixels the picture already holds. Use it when you do not need the old picture any more, or when the picture is large, or when you edit one picture many times in a row.
+
+<Lang name="in-place-editing" />
+
+<Compare size={220} items={[
+  { src: 'img/examples/in-place-editing/original.png', label: 'original' },
+  { src: 'img/examples/in-place-editing/chained.png', label: 'gamma, then levels, in place' },
+  { src: 'img/examples/in-place-editing/eroded.png', label: 'a mask, eroded in place' },
+]} />
+
+## The forms of a call
+
+A function that has an in-place form exists in these forms, shown for `gamma`:
+
+- `gamma(img, g)` makes a new picture. `img` is not touched.
+- `gamma_inplace(img, g)` changes `img` and gives it back, so calls can follow each other.
+<Only lang="cpp">- `gamma(std::move(img), g)` makes the result in the memory of `img` and returns it, with no new buffer. A temporary is an rvalue too, so `equalize(gamma(img, 1.2f))` allocates once.</Only>
+
+All of them give the same bytes, and the example checks that. The functions that know what a channel is (tone, color spaces) never change alpha. A call that throws, because of a bad argument or a picture with 5 or more channels, leaves the picture as it was.
+
+<Only lang="python">The method form, `img.gamma_inplace(g)`, returns `img` itself, which is what makes `img.gamma_inplace(0.8).levels_inplace(0.1, 0.9)` work. The function form also takes a `uint8` or a `float32` array (floats read as 0 to 1) in place of an `Image`: the array must be writable and C-contiguous, and any other type is a `TypeError`. The memory of the array changes, so a picture that shares memory with an array, as an `Image` made from one does, changes the array too.</Only>
+<Only lang="cpp">An image that only views memory somebody else owns is changed in that memory, so what the other side sees changes too.</Only>
+
+## What has an in-place form
+
+Tone: `equalize`, `auto_contrast`, `match_histogram`, `clahe`, `gamma` and `levels`. Morphology: `erode`, `dilate`, `morph_open`, `morph_close`, `morph_gradient`, `top_hat` and `black_hat`, on a picture of 8 bits or floats. Also `pixelize`, `unsharp_mask` and `convert_color`. A threshold gives a mask of its own, so it has no in-place form: the mask is the new picture, and you then change that mask in place, as the example does.
+
+## API at a glance
+
+<Differ rows={[
+  ['Tone in place', '`stb.gamma_inplace(img, g)`, `img.gamma_inplace(g)`', '`stb::gamma_inplace(img, g)`'],
+  ['Levels in place', '`img.levels_inplace(in_black, in_white)`', '`stb::levels_inplace(img, in_black, in_white)`'],
+  ['Morphology in place', '`stb.erode_inplace(img, se)`', '`stb::erode_inplace(img, se)`'],
+  ['Unsharp mask in place', '`stb.unsharp_mask_inplace(img, ...)`', '`stb::unsharp_mask(std::move(img), ...)`'],
+  ['Color space in place', '`stb.convert_color_inplace(img, from, to)`', '`stb::convert_color_inplace(img, from, to)`'],
+  ['Into its own memory', 'not needed: use the method form', '`stb::gamma(std::move(img), g)`'],
+]} />

@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
         'processing/guided-filter',
         'processing/tone',
         'processing/look-up-tables',
+        'processing/in-place-editing',
         'processing/color-spaces',
         'processing/threshold',
         'processing/morphology',
