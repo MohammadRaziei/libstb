@@ -22,7 +22,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Font',
-      items: ['font/render-text', 'font/persian-and-arabic', 'font/glyphs-and-shaping', 'font/text-size', 'font/subsetting'],
+      items: ['font/render-text', 'font/persian-and-arabic', 'font/glyphs-and-shaping', 'font/finding-fonts', 'font/variable-fonts', 'font/text-size', 'font/subsetting'],
     },
     {
       type: 'category',

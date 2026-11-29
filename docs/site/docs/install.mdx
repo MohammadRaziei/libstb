@@ -47,6 +47,8 @@ add_executable(app main.cpp)
 target_link_libraries(app PRIVATE libstb::libstb)
 ```
 
+The wheel carries the whole C++ SDK, and Python can tell you where each part is: `stb.get_sdk_dir()` is its root (an install prefix, usable as `CMAKE_PREFIX_PATH`), `stb.get_include_dir()` holds `stb.h` and `stb/*.hpp`, `stb.get_lib_dir()` the shared library and `stb.get_cmake_dir()` the CMake config.
+
 In your code, `#include "stb.h"` is the header you need; the namespace is `stb`. The core is a shared library, so on Windows `stb.dll` has to sit next to the program or on `PATH`.
 
 **From source.** Let CMake fetch the repository:

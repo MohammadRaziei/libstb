@@ -28,6 +28,7 @@ doubt, which is why scikit-image replaced it with the CC0 photograph above, and 
 | file | what it is | license |
 |---|---|---|
 | `Vazirmatn-Regular.ttf`, `Vazirmatn-Bold.ttf` | Vazirmatn 33.003, TrueType, 1333 glyphs: Persian, Arabic and Latin, with GSUB (joining forms, ligatures) and GPOS (kerning) | SIL Open Font License 1.1, Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn); the license text is `fonts/OFL.txt` |
+| `Vazirmatn-Variable.ttf` | The same family as one variable font, 1333 glyphs, one `wght` (weight) axis from 100 to 900 with the default at 400, for `with_weight` and `with_variation` | SIL Open Font License 1.1, Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn); the license text is `fonts/OFL.txt`; the file is `fonts/variable/Vazirmatn[wght].ttf` of the Vazirmatn repository, renamed |
 
 The fonts are unmodified copies of the upstream release files. Rendering a text with a font and putting the
 picture in your own work does not put that work under the OFL; copying or changing the font file does carry

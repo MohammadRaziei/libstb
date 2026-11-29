@@ -30,6 +30,7 @@ A stroke is a line along the path. Its settings are:
 - **cap**, how an open end looks: `butt` (flat, ends at the point), `round` or `square` (both stick out by half the width);
 - **join**, how two segments meet: `miter` (a sharp corner), `round` or `bevel` (cut off);
 - **dashes**, alternating "on" and "off" lengths: `[8, 6]` is 8 on, 6 off, repeated.
+- **miter limit**, the length at which a sharp `miter` corner is cut to a `bevel`: a miter longer than `limit * width / 2` is cut, and the default limit is 4. A very sharp angle would otherwise make a spike many widths long.
 
 The three zigzags on the right show the cap and join pairs side by side.
 
@@ -39,7 +40,7 @@ A matrix moves the outline when it is drawn: `translate`, `rotate` (radians), `s
 
 ## Ways to draw
 
-<Only lang="python">`Image.fill_outline` and `Image.stroke_outline` draw on an image and return a new one. `Canvas.add_outline` collects an outline like the other canvas items, with `fill`, `stroke`, `cap`, `join`, `dash`, `rule`, `transform`, `opacity`, `blend` and `composite` on the item.</Only>
+<Only lang="python">`Image.fill_outline` and `Image.stroke_outline` draw on an image and return a new one. `Canvas.add_outline` collects an outline like the other canvas items, with `fill`, `no_fill`, `stroke`, `no_stroke`, `cap`, `join`, `miter_limit`, `dash`, `rule`, `transform`, `opacity`, `blend` and `composite` on the item.</Only>
 <Only lang="cpp">`stb::fill(image, outline, color)` and `stb::stroke(image, outline, color, style)` draw on an image in place. `stb::painter(image, outline, color)` takes more settings as chained calls (`transform`, `opacity`, `blend`, `composite`) and then `fill()` or `stroke()`. It does not accept a temporary outline. `canvas.add_outline` collects an outline like the other canvas items.</Only>
 
 ## API at a glance

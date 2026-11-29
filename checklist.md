@@ -230,7 +230,7 @@
 - [x] ساخت سایت با `npm run build` و type check پاس شد؛ `prepare.py all` پاس شد.
 - [ ] `tests/python/test_examples.py` روی CI (ubuntu) اجرا نشده؛ ctest روی Windows و macOS هم این تست رو می‌بینه (بخش C++ با DLL).
 - [ ] داده‌ی بنچمارک قدیمیه (نسخه‌ی libstb توی جدول install هنوز 0.5.0 است، روی ماشین ۱ هسته‌ای، 2026-10-15)؛ قبل از انتشار دوباره اجرا بشه.
-- [x] همه‌ی فصل‌ها نوشته شد: Image، Font، Canvas، Processing، zlib، Runtime، Interop و Benchmarks (۳۲ topic، ۶۲ تست مثال پاس شد، ۴۳ صفحه‌ی MDX کامپایل شد). گوشه‌های `Resizer`، `convolve` + گرادیان‌ها و `guided_filter` هم صفحه گرفتن (۳۵ topic)؛ فقط گزینه‌های کم‌کاربردتر `Outline` و `Loader` صفحه‌ی جدا ندارن.
+- [x] همه‌ی فصل‌ها نوشته شد: Image، Font، Canvas، Processing، zlib، Runtime، Interop و Benchmarks (۳۲ topic، ۶۲ تست مثال پاس شد، ۴۳ صفحه‌ی MDX کامپایل شد). گوشه‌های `Resizer`، `convolve` + گرادیان‌ها و `guided_filter` هم صفحه گرفتن (۳۷ topic: `finding-fonts` و `variable-fonts` هم اضافه شدن؛ فونت متغیر `data/fonts/Vazirmatn-Variable.ttf` است)؛ فقط گزینه‌های کم‌کاربردتر `Outline` و `Loader` صفحه‌ی جدا ندارن.
 - [ ] مرجع API (C++ و Python) نداریم و `ApiLink` هم نیست؛ اگر لازم شد، تصمیمش با صاحب پروژه است (httpp هم ندارد).
 - [ ] صفحه‌ی اصلی، رنگ‌ها (`tokens.css` برای صفحه‌ی بنچمارک + `custom.css` از httpp) و موبایل توی مرورگر دیده نشدن.
 - [ ] `docs/guide.md` و `docs/adr/` توی سایت نیستن (فقط روی GitHub).

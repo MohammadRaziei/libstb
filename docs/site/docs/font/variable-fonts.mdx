@@ -1,0 +1,42 @@
+---
+id: variable-fonts
+title: Variable fonts
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A normal font file holds one weight. Regular and Bold are two files, and Light and Black are two more. A **variable font** is one file that holds the whole range: it has **axes**, and any value on an axis is a font. The usual axis is the weight (`wght`, 100 thin to 900 black), and fonts may also have a width (`wdth`), a slant (`slnt`), an italic switch (`ital`), an optical size (`opsz`) or axes of their own.
+
+<Lang name="variable-fonts" />
+
+<Compare size={420} items={[{ src: 'img/examples/variable-fonts/weights.png', label: 'out/weights.png' }]} />
+
+## Setting an axis
+
+`with_variation(tag, value)` returns a **new font** with that axis set to the value, clamped to the axis's range, and every other axis as it is in the font you called it on. The new font shares the bytes of the file, so making one is cheap, and the outlines, the advances and the glyph boxes follow the new position, as the picture shows. `with_weight(w)` is the same for the weight axis, with the CSS numbers (400 regular, 700 bold), and a font that has no weight axis is returned unchanged.
+
+The tag must be the four characters of an axis the font has, and the value a finite number. Anything else is an error, <Only lang="python">a `ValueError`</Only><Only lang="cpp">a `std::invalid_argument`</Only>.
+
+## What stays as it was
+
+Two things come from the default instance and do not follow the axes: the **kerning** (GPOS) and the **vertical metrics**. So a text set in a heavy weight is spaced with the kerning of the default one. The widths printed by the example show how far the advances move between weights 100 and 900 for this font.
+
+## Reading the axes
+
+`axes` lists every axis with its tag, its minimum, its default and its maximum, and is empty for a font that is not variable. `weight` on the font is the current value of the weight axis, rounded, so it follows `with_weight`. [Finding fonts](finding-fonts.mdx) shows the range of the weight axis from the header, as `weight_min` and `weight_max`, without opening the font.
+
+## Limits
+
+libstb reads variable fonts with TrueType outlines (the `gvar` table). A [subset](subsetting.mdx) of a font with an axis applied is not supported yet; a variable font at its default settings can be subset.
+
+## API at a glance
+
+<Differ rows={[
+  ['The axes', '`font.axes`, each with `tag`, `min`, `default`, `max`', '`font.axes()`, each with `tag`, `min`, `default_value`, `max`'],
+  ['Set an axis', '`font.with_variation("wght", 550)`', '`font.with_variation("wght", 550.f)`'],
+  ['Set the weight', '`font.with_weight(700)`', '`font.with_weight(700)`'],
+  ['The current weight', '`font.weight`', '`font.weight()`'],
+]} />
