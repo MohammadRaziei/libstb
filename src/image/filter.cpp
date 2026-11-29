@@ -419,22 +419,26 @@ void median_plane(const std::vector<std::uint8_t>& plane, int w, int h, int c, i
     });
 }
 
-// The same for floats: the window is gathered and the middle one is selected (NaNs sort last).
-void median_plane(const std::vector<float>& plane, int w, int h, int c, int k, int r, float* out) {
+// The same for every other type (floats, 16 and 32 bits): the window is gathered and the middle one is selected, on the values
+// themselves (a median is an order statistic, so it is exact for an integer type, whatever its width). NaNs sort last.
+template <class T, class = std::enable_if_t<!std::is_same_v<T, std::uint8_t>>>
+void median_plane(const std::vector<T>& plane, int w, int h, int c, int k, int r, T* out) {
     const std::size_t pw = std::size_t(w) + 2 * std::size_t(r);
     const int side = 2 * r + 1;
     const std::size_t n = std::size_t(side) * std::size_t(side);
     parallel_for(std::size_t(h), double(w) * double(n) * median_f32_ns, [&](std::size_t b, std::size_t e) {
-        std::vector<float> win(n);
+        std::vector<T> win(n);
         for (std::size_t y = b; y < e; ++y) {
             for (int x = 0; x < w; ++x) {
                 std::size_t i = 0;
                 for (int ry = 0; ry < side; ++ry) {
-                    const float* line = plane.data() + (y + std::size_t(ry)) * pw + std::size_t(x);
+                    const T* line = plane.data() + (y + std::size_t(ry)) * pw + std::size_t(x);
                     for (int rx = 0; rx < side; ++rx) win[i++] = line[rx];
                 }
-                std::nth_element(win.begin(), win.begin() + std::ptrdiff_t(n / 2), win.end(),
-                                 [](float a, float b2) { return a < b2 || (b2 != b2 && a == a); });
+                std::nth_element(win.begin(), win.begin() + std::ptrdiff_t(n / 2), win.end(), [](T a, T b2) {
+                    if constexpr (std::is_floating_point_v<T>) return a < b2 || (b2 != b2 && a == a);
+                    else return a < b2;
+                });
                 out[y * std::size_t(w) * std::size_t(c) + std::size_t(x) * std::size_t(c) + std::size_t(k)] = win[n / 2];
             }
         }
@@ -460,6 +464,18 @@ mat32f median_filter(const mat32f& src, int radius, edge_mode edge) {
     median_into(src, radius, edge, out.data());
     return out;
 }
+
+// The 16 and 32-bit pixels (see traits::is_emulated_pixel_v): the median of the values themselves, with no float in between.
+template <class T>
+mat<T> detail::median_mat(const mat<T>& src, int radius, edge_mode edge) {
+    check_radius(radius);
+    if (src.empty()) return mat<T>();
+    mat<T> out(src.width(), src.height(), src.channels());
+    median_into(src, radius, edge, out.data());
+    return out;
+}
+template STB_API mat<std::uint16_t> detail::median_mat<std::uint16_t>(const mat<std::uint16_t>&, int, edge_mode);
+template STB_API mat<std::uint32_t> detail::median_mat<std::uint32_t>(const mat<std::uint32_t>&, int, edge_mode);
 
 image8u median_filter(const mat8u& src, int radius, edge_mode edge) {
     check_radius(radius);

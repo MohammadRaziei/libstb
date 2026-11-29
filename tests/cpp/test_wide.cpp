@@ -329,3 +329,19 @@ UTEST(libstb_wide_tests, test_clahe_of_a_16_bit_image_is_the_8_bit_one_whatever_
         EXPECT_GT(largest_difference(src, expected), 20);  // and the picture does change
     }
 }
+
+UTEST(libstb_wide_tests, test_the_median_of_a_32_bit_image_is_exact_where_a_float_could_not_tell_the_values_apart) {
+    // values 4e9 + 0 .. 24: a float (24 bits of mantissa) cannot hold them apart, the median taken on the integers is exactly the middle one
+    stb::mat<std::uint32_t> m(5, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) m.row(y)[x] = 4000000000u + std::uint32_t(x + 5 * y);
+    const stb::mat<std::uint32_t> out = stb::median_filter(m, 1);
+    EXPECT_EQ(out.row(2)[2], 4000000012u);
+    EXPECT_EQ(out.row(1)[3], 4000000008u);
+    // 16 bits: a salt-and-pepper pixel is removed and the other levels stay exact
+    stb::mat<std::uint16_t> n(5, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) n.row(y)[x] = std::uint16_t(30001);
+    n.row(2)[2] = 65535;
+    EXPECT_EQ(stb::median_filter(n, 1).row(2)[2], 30001);
+}

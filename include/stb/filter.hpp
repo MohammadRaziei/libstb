@@ -143,9 +143,14 @@ template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 gradients scharr(const mat<T>& src, edge_mode edge = edge_mode::clamp) {
     return scharr(cast<float>(src), edge);
 }
+namespace detail {
+template <class T>
+STB_API mat<T> median_mat(const mat<T>& src, int radius, edge_mode edge);
+}
+// The median is an order statistic, so it is taken on the values themselves (exact for 32 bits too), not through float.
 template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return median_filter(f, radius, edge); });
+    return detail::median_mat<T>(src, radius, edge);
 }
 template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 mat<T> bilateral_filter(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge = edge_mode::clamp) {
