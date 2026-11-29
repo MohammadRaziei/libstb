@@ -8,6 +8,7 @@ import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
 import Bench from '@site/src/components/Bench';
+import Grid from '@site/src/components/Grid';
 
 `resize(width, height)` returns a new image of the requested size. The image you call it on is not changed.
 
@@ -35,15 +36,18 @@ These pictures are the output of the example above, not separate artwork.
 
 The filter is picked by name or by enum. With no filter, libstb uses Catmull-Rom when it enlarges and Mitchell when it shrinks. Names are case-insensitive, and `-` or a space counts as `_`.
 
-| Filter | Names |
-| --- | --- |
-| default | `auto`, `default` |
-| nearest | `nearest`, `point` |
-| linear | `linear`, `bilinear`, `triangle` |
-| cubic (Catmull-Rom) | `cubic`, `bicubic`, `catmull_rom` |
-| B-spline | `bspline`, `cubic_bspline` |
-| Mitchell | `mitchell` |
-| box | `box`, `area` |
+<Grid
+  head={["Filter", "Names"]}
+  rows={[
+  ["default", "`auto`, `default`"],
+  ["nearest", "`nearest`, `point`"],
+  ["linear", "`linear`, `bilinear`, `triangle`"],
+  ["cubic (Catmull-Rom)", "`cubic`, `bicubic`, `catmull_rom`"],
+  ["B-spline", "`bspline`, `cubic_bspline`"],
+  ["Mitchell", "`mitchell`"],
+  ["box", "`box`, `area`"],
+  ]}
+/>
 
 There is no Lanczos filter. <Only lang="python">An unknown name raises `ValueError` and lists the valid names.</Only>
 

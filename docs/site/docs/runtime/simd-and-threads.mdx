@@ -6,6 +6,7 @@ title: SIMD and threads
 import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
+import Grid from '@site/src/components/Grid';
 
 You never have to set any of this. libstb picks the fastest SIMD backend your CPU can run when the program starts, and it starts extra threads only for work that is big enough to pay for them. This page is for the day you want control: a library that must not start threads of its own, a server with one worker per CPU, or a bug you want to reproduce on the plain code.
 
@@ -23,10 +24,24 @@ You never have to set any of this. libstb picks the fastest SIMD backend your CP
 
 There are two scopes of change, and the narrow one is the one to use in a library:
 
-| | For the whole process | For one thread, for a block |
-| --- | --- | --- |
-| SIMD | <Only lang="python">`stb.set_simd("scalar")`</Only><Only lang="cpp">`stb::set_simd("scalar")`</Only> | <Only lang="python">`with stb.simd("scalar"):`</Only><Only lang="cpp">`stb::simd_scope scalar("scalar");`</Only> |
-| Threads | <Only lang="python">`stb.set_threads(1)`</Only><Only lang="cpp">`stb::set_threads(1)`</Only> | <Only lang="python">`with stb.threads(1):`</Only><Only lang="cpp">`stb::thread_scope one(1);`</Only> |
+<Only lang="python">
+  <Grid
+    head={["Setting", "For the whole process", "For one thread, for a block"]}
+    rows={[
+    ["SIMD", "`stb.set_simd(\"scalar\")`", "`with stb.simd(\"scalar\"):`"],
+    ["Threads", "`stb.set_threads(1)`", "`with stb.threads(1):`"],
+    ]}
+  />
+</Only>
+<Only lang="cpp">
+  <Grid
+    head={["Setting", "For the whole process", "For one thread, for a block"]}
+    rows={[
+    ["SIMD", "`stb::set_simd(\"scalar\")`", "`stb::simd_scope scalar(\"scalar\");`"],
+    ["Threads", "`stb::set_threads(1)`", "`stb::thread_scope one(1);`"],
+    ]}
+  />
+</Only>
 
 A block changes this thread only. Other threads are not affected, and when it ends the previous setting comes back. Blocks nest. The process-wide calls are for a program that owns the whole process.
 

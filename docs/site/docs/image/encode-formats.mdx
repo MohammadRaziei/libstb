@@ -7,6 +7,7 @@ import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
+import Grid from '@site/src/components/Grid';
 
 libstb writes PNG, JPEG, BMP and TGA. Each format has a `to_*` call that returns the bytes of the file, for a socket, a database or a test, and a `write_*` call that writes the file. `write` chooses the format from the extension of the path.
 
@@ -19,12 +20,15 @@ libstb writes PNG, JPEG, BMP and TGA. Each format has a `to_*` call that returns
 
 ## The settings
 
-| Format | Setting | Range | Default |
-| --- | --- | --- | --- |
-| PNG | compression | 1 to 9 | 8 |
-| JPEG | quality | 1 to 100 | 90 |
-| BMP | none | | |
-| TGA | `rle` (run-length encoding) | true or false | true |
+<Grid
+  head={["Format", "Setting", "Range", "Default"]}
+  rows={[
+  ["PNG", "compression", "1 to 9", "8"],
+  ["JPEG", "quality", "1 to 100", "90"],
+  ["BMP", "none", "", ""],
+  ["TGA", "`rle` (run-length encoding)", "true or false", "true"],
+  ]}
+/>
 
 JPEG has no alpha channel, so the alpha of an RGBA picture is dropped when it is written as a JPEG. To put it on a background first, use `flatten` ([channels and alpha](channels-and-alpha.mdx)).
 

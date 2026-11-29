@@ -6,6 +6,7 @@ title: Compress and decompress
 import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
+import Grid from '@site/src/components/Grid';
 
 zlib is the compression inside PNG files, gzip, HTTP and many other formats. libstb writes and reads zlib streams (RFC 1950) with no library behind it: the same code that makes PNG files, set free for your own data. What it writes, any zlib implementation reads, and what any zlib implementation writes, libstb reads.
 
@@ -25,11 +26,14 @@ A compressed stream can be a thousand times smaller than what it holds: 64 MiB o
 
 ## Errors
 
-| What happened | Python | C++ |
-| --- | --- | --- |
-| Corrupt, truncated or extra data | `stb.DecodeError` | `stb::decode_error` |
-| Output over the limit, or input over 2 GiB | `stb.LimitError` | `stb::limit_error` |
-| A level outside -1 to 9 | `ValueError` | `std::invalid_argument` |
+<Grid
+  head={["What happened", "Python", "C++"]}
+  rows={[
+  ["Corrupt, truncated or extra data", "`stb.DecodeError`", "`stb::decode_error`"],
+  ["Output over the limit, or input over 2 GiB", "`stb.LimitError`", "`stb::limit_error`"],
+  ["A level outside -1 to 9", "`ValueError`", "`std::invalid_argument`"],
+  ]}
+/>
 
 ## API at a glance
 

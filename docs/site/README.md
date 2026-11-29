@@ -22,6 +22,10 @@ python -m pytest tests/python/test_examples.py     # python and cpp (cpp needs C
 
 It runs every example in a temporary folder and compares the pictures with what its page says; the C++ ones are built with the CMake recipe of `docs/install.mdx` and must produce the same files as the Python ones. A new example needs a check in that file.
 
+## Components
+
+The ones of httpp's site, used as they are: `Lang` (the code of a topic, with the language switch and, under the main example, what it printed), `Only` (text for one language), `Differ` (the "API at a glance" table with language tabs), `Grid` (a table with a header row, cells may hold `code` and links: `<Grid head={["A", "B"]} rows={[["x", "`y`"]]} />`; use it for every table without a language-specific cell, and one `<Grid>` per language inside `<Only>` for those with one) and `LangSwitch`. libstb adds `Compare` (a row of the pictures an example wrote) and `Bench` (the bars of the benchmark digest in a lesson). httpp's own `Bench` draws the results of its server benchmark, a data shape libstb does not have, so it is not part of this site.
+
 ## Add a lesson
 
 1. Add `examples/<topic>/python/main.py`, `examples/<topic>/cpp/main.cpp` and `examples/<topic>/README.md`, where `<topic>` is the name of the page with `_` for `-` (`resize.mdx` is `resize`). Same job in both languages, plus a check in `tests/python/test_examples.py`. The README says what it does, how to run it and links to the page; it does not repeat the code. More files in the topic (`examples/<topic>/python/verified.py`, ...) are extras that the page shows below the main one with `<Lang name="<topic>" file="verified" />`; an extra may exist in one language only.

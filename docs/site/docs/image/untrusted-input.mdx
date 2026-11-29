@@ -6,6 +6,7 @@ title: Untrusted input
 import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
+import Grid from '@site/src/components/Grid';
 
 An upload is the most common way to give a program a file it did not choose. A hostile one can say in its header that it is 15 000 by 15 000 pixels and have nothing behind it, hoping the decoder allocates 675 MB before it finds out. libstb decides from the header, before any pixel memory exists, and every kind of failure is a different exception, so a bad upload is something your code can name.
 
@@ -22,13 +23,16 @@ Decide it from what you are willing to hold in memory. The example's real pictur
 
 ## The errors
 
-| What happened | Python | C++ |
-| --- | --- | --- |
-| Over the size limit | `stb.LimitError` | `stb::limit_error` |
-| Not an image, or not all of one | `stb.DecodeError` | `stb::decode_error` |
-| The file cannot be read | `OSError` (`FileNotFoundError`) | `stb::io_error` |
-| The picture cannot be written | `stb.EncodeError` | `stb::encode_error` |
-| A call that makes no sense, such as a crop outside the image | `ValueError` | `std::invalid_argument` |
+<Grid
+  head={["What happened", "Python", "C++"]}
+  rows={[
+  ["Over the size limit", "`stb.LimitError`", "`stb::limit_error`"],
+  ["Not an image, or not all of one", "`stb.DecodeError`", "`stb::decode_error`"],
+  ["The file cannot be read", "`OSError` (`FileNotFoundError`)", "`stb::io_error`"],
+  ["The picture cannot be written", "`stb.EncodeError`", "`stb::encode_error`"],
+  ["A call that makes no sense, such as a crop outside the image", "`ValueError`", "`std::invalid_argument`"],
+  ]}
+/>
 
 <Only lang="python">The first, second and fourth are all `stb.Error`, so one `except stb.Error` catches everything that came from the data.</Only>
 <Only lang="cpp">The four that describe the data are all `stb::error`, so one `catch (const stb::error&)` handles everything that came from the data; a bad call is a plain `std::invalid_argument`.</Only>

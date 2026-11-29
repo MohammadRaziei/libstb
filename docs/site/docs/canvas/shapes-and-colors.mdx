@@ -7,6 +7,7 @@ import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
+import Grid from '@site/src/components/Grid';
 
 The canvas draws rectangles (rounded or square), ellipses and lines. Anything more complicated is a [vector outline](vector-outlines.mdx).
 
@@ -26,12 +27,28 @@ A shape is filled with `fill(color)` and outlined with `stroke(width, color)`. A
 
 A color is written in any of these ways, and an alpha, where there is one, makes it translucent:
 
-| Form | Example |
-| --- | --- |
-| a CSS name | `"tomato"`, `"white"`, `"rebeccapurple"` |
-| `#rrggbb` or `#rgb` | `"#2a9d8f"`, `"#f90"` |
-| red, green, blue | <Only lang="python">`(29, 53, 87)`</Only><Only lang="cpp">`stb::color(29, 53, 87)`</Only> |
-| red, green, blue, alpha | <Only lang="python">`(230, 57, 70, 128)`</Only><Only lang="cpp">`stb::color(230, 57, 70, 128)`</Only> |
+<Only lang="python">
+  <Grid
+    head={["Form", "Example"]}
+    rows={[
+    ["a CSS name", "`\"tomato\"`, `\"white\"`, `\"rebeccapurple\"`"],
+    ["`#rrggbb` or `#rgb`", "`\"#2a9d8f\"`, `\"#f90\"`"],
+    ["red, green, blue", "`(29, 53, 87)`"],
+    ["red, green, blue, alpha", "`(230, 57, 70, 128)`"],
+    ]}
+  />
+</Only>
+<Only lang="cpp">
+  <Grid
+    head={["Form", "Example"]}
+    rows={[
+    ["a CSS name", "`\"tomato\"`, `\"white\"`, `\"rebeccapurple\"`"],
+    ["`#rrggbb` or `#rgb`", "`\"#2a9d8f\"`, `\"#f90\"`"],
+    ["red, green, blue", "`stb::color(29, 53, 87)`"],
+    ["red, green, blue, alpha", "`stb::color(230, 57, 70, 128)`"],
+    ]}
+  />
+</Only>
 
 The last square in the first row is translucent, so the background shows through it.
 

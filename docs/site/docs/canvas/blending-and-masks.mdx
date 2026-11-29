@@ -7,6 +7,7 @@ import Lang from '@site/src/components/Lang';
 import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
+import Grid from '@site/src/components/Grid';
 
 `blend` puts one image over another. Three things decide what you see: how the **colors** mix (the blend mode), how much of the overlay shows (its alpha, the opacity and a mask), and how the **alpha** is shared with what is below (the Porter-Duff operator).
 
@@ -25,17 +26,20 @@ import Compare from '@site/src/components/Compare';
 
 These are the modes of the W3C compositing specification, the ones Photoshop and CSS call by the same names, with underscores instead of hyphens. The first nine work on each color channel by itself:
 
-| Mode | What it does |
-| --- | --- |
-| `normal` | the overlay replaces what is below (the usual "over") |
-| `multiply` | darkens; white changes nothing |
-| `screen` | lightens; black changes nothing |
-| `overlay` | multiply where the picture is dark, screen where it is light: contrast |
-| `darken`, `lighten` | the smaller or the larger of the two |
-| `add` | the sum, at most the maximum |
-| `difference`, `exclusion` | how far apart the two are; exclusion has less contrast |
-| `color_dodge`, `color_burn` | brighten or darken the picture by the overlay |
-| `hard_light`, `soft_light` | overlay with the roles swapped, and a gentler one |
+<Grid
+  head={["Mode", "What it does"]}
+  rows={[
+  ["`normal`", "the overlay replaces what is below (the usual \"over\")"],
+  ["`multiply`", "darkens; white changes nothing"],
+  ["`screen`", "lightens; black changes nothing"],
+  ["`overlay`", "multiply where the picture is dark, screen where it is light: contrast"],
+  ["`darken`, `lighten`", "the smaller or the larger of the two"],
+  ["`add`", "the sum, at most the maximum"],
+  ["`difference`, `exclusion`", "how far apart the two are; exclusion has less contrast"],
+  ["`color_dodge`, `color_burn`", "brighten or darken the picture by the overlay"],
+  ["`hard_light`, `soft_light`", "overlay with the roles swapped, and a gentler one"],
+  ]}
+/>
 
 The last four mix the three channels together: `hue`, `saturation`, `color` and `luminosity` take that part of the overlay and keep the rest of the picture.
 

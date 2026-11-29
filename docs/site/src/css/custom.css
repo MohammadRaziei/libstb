@@ -64,7 +64,6 @@
 .markdown img { border-radius: 6px; box-shadow: 0 0 0 1px var(--ifm-color-emphasis-300); }
 
 /* Lesson widgets: the benchmark bars (Bench.tsx) and the picture row (Compare.tsx). */
-/* Lesson components: Compare, Bench, ApiLink */
 .stb-compare { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1.25rem 0; }
 
 .stb-compare__item { margin: 0; max-width: 100%; }
