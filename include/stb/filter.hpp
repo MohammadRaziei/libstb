@@ -62,6 +62,9 @@ template <class T>
 STB_API gradients scharr_mat(const mat<T>& src, edge_mode edge);
 template <class T>
 STB_API filter_out_t<T> bilateral_mat(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge);
+// guide: null for the picture itself
+template <class T>
+STB_API filter_out_t<T> guided_mat(const mat<T>& src, const mat<T>* guide, int radius, float eps, edge_mode edge);
 }  // namespace detail
 
 // The kernel is laid over each pixel as it is (a correlation: not flipped, like OpenCV's filter2D and
@@ -153,10 +156,20 @@ traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> bilatera
 // 3 x 3 covariance. Every colour channel of src is filtered, alpha is copied. radius 0 changes nothing; radius must be
 // 0 to 1000 and eps positive and finite, else invalid_argument, as for a guide of another size or more than 4 channels.
 // NaN is not handled: it spreads through the squares that cover it.
-STB_API mat32f guided_filter(const mat32f& src, int radius, float eps, edge_mode edge = edge_mode::clamp);
-STB_API mat32f guided_filter(const mat32f& src, const mat32f& guide, int radius, float eps, edge_mode edge = edge_mode::clamp);
-STB_API image8u guided_filter(const mat8u& src, int radius, float eps, edge_mode edge = edge_mode::clamp);
-STB_API image8u guided_filter(const mat8u& src, const mat8u& guide, int radius, float eps, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> guided_filter(const M& src, int radius, float eps,
+                                                                                   edge_mode edge = edge_mode::clamp) {
+    return detail::guided_mat<traits::mat_value_t<M>>(src, nullptr, radius, eps, edge);
+}
+// (with a guide, which is a mat of the same pixel type as src)
+template <class M, class G,
+          class = std::enable_if_t<traits::is_pixel_mat_v<M> && traits::is_pixel_mat_v<G> &&
+                                   std::is_same_v<traits::mat_value_t<M>, traits::mat_value_t<G>>>>
+detail::filter_out_t<traits::mat_value_t<M>> guided_filter(const M& src, const G& guide, int radius, float eps,
+                                                          edge_mode edge = edge_mode::clamp) {
+    const mat<traits::mat_value_t<M>>& g = guide;
+    return detail::guided_mat<traits::mat_value_t<M>>(src, &g, radius, eps, edge);
+}
 
 // ---- the same filters for the other unsigned pixels (16 and 32 bits, see traits::is_emulated_pixel_v): the picture is read as
 // value / max, goes through the float filter above and comes back as a mat<T> with the rounding and clamping of the type (cast).
@@ -170,14 +183,6 @@ STB_API mat<T> median_mat(const mat<T>& src, int radius, edge_mode edge);
 template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
     return detail::median_mat<T>(src, radius, edge);
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> guided_filter(const mat<T>& src, int radius, float eps, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return guided_filter(f, radius, eps, edge); });
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> guided_filter(const mat<T>& src, const mat<T>& guide, int radius, float eps, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return guided_filter(f, cast<float>(guide), radius, eps, edge); });
 }
 
 // The functions below take an image (1 to 4 channels: gray, gray + alpha, RGB, RGBA) and give back what they were

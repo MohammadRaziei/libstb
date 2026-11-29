@@ -429,3 +429,56 @@ UTEST(libstb_wide_tests, test_the_bilateral_filter_takes_a_double_image_and_keep
     EXPECT_LE(hi, 0.25 + 1e-13 * 47.0);
     EXPECT_GT(hi - lo, 1e-12);  // and the differences are still there
 }
+
+UTEST(libstb_wide_tests, test_the_guided_filter_of_a_32_bit_image_keeps_every_value) {
+    // the guided filter of a flat picture is that picture: the output is a . I + b with a = 0 and b = the mean (the level 4e9 + 1
+    // would be lost through a float)
+    stb::mat<std::uint32_t> flat(12, 9, 1);
+    for (int y = 0; y < 9; ++y)
+        for (int x = 0; x < 12; ++x) flat.row(y)[x] = 4000000001u;
+    EXPECT_EQ(stb::guided_filter(flat, 2, 1e-3f).row(4)[5], 4000000001u);
+    // with a guide: the same, and the output follows the guide's edge (a = 1 where the guide varies and the picture is the guide)
+    stb::mat<std::uint32_t> g(12, 9, 1);
+    for (int y = 0; y < 9; ++y)
+        for (int x = 0; x < 12; ++x) g.row(y)[x] = x < 6 ? 0u : 4294967295u;
+    const stb::mat<std::uint32_t> q = stb::guided_filter(g, g, 2, 1e-6f);
+    EXPECT_EQ(q.row(4)[1], 0u);
+    EXPECT_EQ(q.row(4)[10], 4294967295u);
+    // 16 bits and 8 bits agree on the same picture (to a level), with and without a guide
+    const mat8u src = make_picture(25, 19, 3);
+    EXPECT_LE(largest_difference(stb::guided_filter(src, 2, 1e-3f), narrow(stb::guided_filter(widen<std::uint16_t>(src), 2, 1e-3f))), 1);
+    EXPECT_LE(largest_difference(stb::guided_filter(src, src, 2, 1e-3f), narrow(stb::guided_filter(widen<std::uint16_t>(src), widen<std::uint16_t>(src), 2, 1e-3f))), 1);
+    // the errors are those of the other types
+    ASSERT_THROWS(stb::guided_filter(flat, stb::mat<std::uint32_t>(3, 3, 1), 2, 1e-3f), std::invalid_argument);
+    ASSERT_THROWS(stb::guided_filter(flat, 2, 0.0f), std::invalid_argument);
+}
+
+UTEST(libstb_wide_tests, test_the_guided_filter_takes_a_double_image) {
+    stb::mat<double> d(10, 8, 1);
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 10; ++x) d.row(y)[x] = 0.5 + 1e-13 * double(x * y);
+    const stb::mat<double> out = stb::guided_filter(d, 2, 1e-3f);
+    ASSERT_EQ(out.size(), d.size());
+    double lo = 1.0, hi = 0.0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        lo = std::min(lo, out.data()[i]);
+        hi = std::max(hi, out.data()[i]);
+    }
+    EXPECT_GE(lo, 0.5 - 1e-12);
+    EXPECT_LE(hi, 0.5 + 1e-13 * 63.0 + 1e-12);
+}
+
+UTEST(libstb_wide_tests, test_the_guided_filter_uses_the_guide_it_is_given) {
+    // a picture with an edge and a flat guide: a flat guide has no variance, so the output is the box mean of the picture and the edge is
+    // smoothed; with the picture as its own guide the edge is kept. A filter that ignored its guide would keep the edge in both.
+    stb::mat<std::uint16_t> p(12, 5, 1), flat_guide(12, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 12; ++x) {
+            p.row(y)[x] = x < 6 ? 0 : 60000;
+            flat_guide.row(y)[x] = 20000;
+        }
+    const int smoothed = stb::guided_filter(p, flat_guide, 2, 1e-3f).row(2)[5];
+    EXPECT_GT(smoothed, 10000);
+    EXPECT_LT(smoothed, 50000);
+    EXPECT_LT(stb::guided_filter(p, p, 2, 1e-3f).row(2)[5], 5000);
+}

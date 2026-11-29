@@ -8,6 +8,7 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 ## [Unreleased]
 
 ### Added
+- **`guided_filter` is written once for every pixel type, and takes a `mat<double>` too** (with a guide, which is a mat of the same pixel type, and without). The algorithm is written once over `traits::compute_t<T>` (double for 32 bits, so no value is lost through float); a type that is not its compute type goes through a copy in it, as for `box_blur`. 8 bits is unchanged. **Breaking (internal):** the four overloads for `mat32f` and `mat8u` are two function templates (the same calls work, and the guide must have the pixel type of the image); `detail::guided_mat<T>` is the exported one.
 - **`bilateral_filter` is written once for every pixel type, and takes a `mat<double>` too.** The sums are made in `traits::compute_t<T>` (double for a 32-bit picture, so no value is lost through float) and the squared colour distance of an integer type is an exact 64-bit integer while it cannot overflow (up to 30 bits) and a double beyond (a 32-bit distance reaches 1.8e19). 8 bits is unchanged, with its table of range weights; 16 and 32 bits no longer go through a float copy of the image. **Breaking (internal):** the overloads `bilateral_filter(const mat32f&)` and `bilateral_filter(const mat8u&)` are one function template (the same calls work) and `detail::bilateral_mat<T>` is the exported one.
 
 ## [0.11.1] - 2026-11-29
