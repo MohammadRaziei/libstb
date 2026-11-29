@@ -40,41 +40,78 @@ struct gradients {
 // finite number, a negative radius or a kernel too large to be sensible.
 STB_API mat32f gaussian_kernel(float sigma, int radius = 0);
 
+namespace detail {
+// What a filter gives back: an image8u for 8 bits, a mat<T> for every other pixel type (8, 16 and 32 bits, float, double).
+template <class T>
+using filter_out_t = std::conditional_t<std::is_same_v<T, std::uint8_t>, image8u, mat<T>>;
+
+// The filters below, written once for the pixel type T: the arithmetic is done in traits::compute_t<T> (float for 8 and 16 bits and
+// for float, double for 32 bits and for double), a level of an unsigned type is read as level / max, and the result is written back
+// with the rounding and clamping of the type. Built for uint8_t, uint16_t, uint32_t, float and double.
+template <class T>
+STB_API filter_out_t<T> convolve_mat(const mat<T>& src, const mat32f& kernel, edge_mode edge);
+template <class T>
+STB_API filter_out_t<T> convolve_sep_mat(const mat<T>& src, const mat32f& row_kernel, const mat32f& col_kernel, edge_mode edge);
+template <class T>
+STB_API filter_out_t<T> gaussian_blur_mat(const mat<T>& src, float sigma, edge_mode edge);
+template <class T>
+STB_API filter_out_t<T> box_blur_mat(const mat<T>& src, int radius, edge_mode edge);
+template <class T>
+STB_API gradients sobel_mat(const mat<T>& src, edge_mode edge);
+template <class T>
+STB_API gradients scharr_mat(const mat<T>& src, edge_mode edge);
+}  // namespace detail
+
 // The kernel is laid over each pixel as it is (a correlation: not flipped, like OpenCV's filter2D and
 // Pillow's Kernel; for the usual symmetric kernels there is no difference) and the products are
 // summed. Its width and height must be odd (the centre is the anchor) and it must have one channel.
 // Throws invalid_argument otherwise. Costs width * height multiplications per value.
-STB_API mat32f convolve(const mat32f& src, const mat32f& kernel, edge_mode edge = edge_mode::clamp);
-STB_API image8u convolve(const mat8u& src, const mat32f& kernel, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> convolve(const M& src, const mat32f& kernel,
+                                                                              edge_mode edge = edge_mode::clamp) {
+    return detail::convolve_mat<traits::mat_value_t<M>>(src, kernel, edge);
+}
 
 // The same for a kernel that is a product of a row and a column: `row_kernel` along x, then `col_kernel`
 // along y. Much cheaper (width + height multiplications per value). Each is a list of taps in a mat32f
 // with one channel and a width or a height of 1 (either orientation), and an odd length.
-STB_API mat32f convolve(const mat32f& src, const mat32f& row_kernel, const mat32f& col_kernel,
-                        edge_mode edge = edge_mode::clamp);
-STB_API image8u convolve(const mat8u& src, const mat32f& row_kernel, const mat32f& col_kernel,
-                         edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> convolve(const M& src, const mat32f& row_kernel,
+                                                                              const mat32f& col_kernel,
+                                                                              edge_mode edge = edge_mode::clamp) {
+    return detail::convolve_sep_mat<traits::mat_value_t<M>>(src, row_kernel, col_kernel, edge);
+}
 
 // Gaussian blur: convolve() with gaussian_kernel(sigma) along both axes. Throws invalid_argument for
 // a sigma that is not a positive finite number.
-STB_API mat32f gaussian_blur(const mat32f& src, float sigma, edge_mode edge = edge_mode::clamp);
-STB_API image8u gaussian_blur(const mat8u& src, float sigma, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> gaussian_blur(const M& src, float sigma,
+                                                                                   edge_mode edge = edge_mode::clamp) {
+    return detail::gaussian_blur_mat<traits::mat_value_t<M>>(src, sigma, edge);
+}
 
 // The mean of the (2 * radius + 1)-square around each value; the cost does not depend on the radius.
-// radius 0 returns a copy; a negative radius throws invalid_argument. (An 8-bit input goes through a
-// float copy.)
-STB_API mat32f box_blur(const mat32f& src, int radius, edge_mode edge = edge_mode::clamp);
-STB_API image8u box_blur(const mat8u& src, int radius, edge_mode edge = edge_mode::clamp);
+// radius 0 returns a copy; a negative radius throws invalid_argument. (A type that is not the compute type goes through a
+// copy in it.)
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> box_blur(const M& src, int radius,
+                                                                              edge_mode edge = edge_mode::clamp) {
+    return detail::box_blur_mat<traits::mat_value_t<M>>(src, radius, edge);
+}
 
 // The Sobel derivatives: the kernels {-1, 0, 1} (the difference) times {1, 2, 1} (a light smoothing
 // across), so a step of height 1 gives 4, not 1. 8-bit values are read as value / 255.
-STB_API gradients sobel(const mat32f& src, edge_mode edge = edge_mode::clamp);
-STB_API gradients sobel(const mat8u& src, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, gradients> sobel(const M& src, edge_mode edge = edge_mode::clamp) {
+    return detail::sobel_mat<traits::mat_value_t<M>>(src, edge);
+}
 
 // The Scharr derivatives: like sobel() with {3, 10, 3} as the smoothing across (so a step of height 1 gives 16), which
 // is more exact for the direction of an edge.
-STB_API gradients scharr(const mat32f& src, edge_mode edge = edge_mode::clamp);
-STB_API gradients scharr(const mat8u& src, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, gradients> scharr(const M& src, edge_mode edge = edge_mode::clamp) {
+    return detail::scharr_mat<traits::mat_value_t<M>>(src, edge);
+}
 
 // sqrt(dx^2 + dy^2) for each value of g. Throws invalid_argument if dx and dy differ in size or channels.
 STB_API mat32f magnitude(const gradients& g);
@@ -117,32 +154,8 @@ STB_API image8u guided_filter(const mat8u& src, const mat8u& guide, int radius, 
 
 // ---- the same filters for the other unsigned pixels (16 and 32 bits, see traits::is_emulated_pixel_v): the picture is read as
 // value / max, goes through the float filter above and comes back as a mat<T> with the rounding and clamping of the type (cast).
-// The arguments, the edge modes and the errors are those of the float filter; sobel() and scharr() give floats, as they do for
-// 8 bits. For 32 bits the float has 24 bits of mantissa, so the result is exact only to that precision.
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> convolve(const mat<T>& src, const mat32f& kernel, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return convolve(f, kernel, edge); });
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> convolve(const mat<T>& src, const mat32f& row_kernel, const mat32f& col_kernel, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return convolve(f, row_kernel, col_kernel, edge); });
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> gaussian_blur(const mat<T>& src, float sigma, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return gaussian_blur(f, sigma, edge); });
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> box_blur(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return box_blur(f, radius, edge); });
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-gradients sobel(const mat<T>& src, edge_mode edge = edge_mode::clamp) {
-    return sobel(cast<float>(src), edge);
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-gradients scharr(const mat<T>& src, edge_mode edge = edge_mode::clamp) {
-    return scharr(cast<float>(src), edge);
-}
+// The arguments, the edge modes and the errors are those of the float filter. For 32 bits the float has 24 bits of mantissa, so
+// the result is exact only to that precision. (The filters that are not here yet are written once for every type, see above.)
 namespace detail {
 template <class T>
 STB_API mat<T> median_mat(const mat<T>& src, int radius, edge_mode edge);

@@ -66,6 +66,17 @@ inline constexpr bool is_tabled_pixel_v = is_unsigned_pixel_v<T> && std::numeric
 template <class T>
 inline constexpr bool is_continuous_pixel_v = is_unsigned_pixel_v<T> && !is_tabled_pixel_v<T>;
 
+// The floating types an array of pixels can also be made of (the arithmetic of a filter is done in one of these), and any pixel type.
+template <class T>
+inline constexpr bool is_float_pixel_v = std::is_same_v<T, float> || std::is_same_v<T, double>;
+template <class T>
+inline constexpr bool is_pixel_v = is_unsigned_pixel_v<T> || is_float_pixel_v<T>;
+
+// The floating type the arithmetic of a pixel type is done in: the narrowest that holds every value of the type exactly (float
+// for 8 and 16 bits and for float, double for 32 bits and for double). The same code is written once for F and instantiated for both.
+template <class T>
+using compute_t = std::conditional_t<(std::numeric_limits<T>::digits <= std::numeric_limits<float>::digits), float, double>;
+
 // ---- what a function takes
 namespace detail_image {
 template <class M, class = void>
@@ -118,6 +129,18 @@ template <class M, class R = M>
 using if_pixel_rvalue_t = std::enable_if_t<is_pixel_input_v<M> && !std::is_lvalue_reference_v<M>, R>;
 template <class M>
 using if_pixel_mutable_t = std::enable_if_t<is_pixel_input_v<M> && !std::is_const_v<M>, M&>;
+
+// A mat (or a class derived from one) of any pixel type: what a function that works on every pixel type takes.
+namespace detail_pixel_mat {
+template <class M, bool = is_mat_v<M>>
+struct impl : std::false_type {};
+template <class M>
+struct impl<M, true> : std::bool_constant<is_pixel_v<mat_value_t<M>>> {};
+}  // namespace detail_pixel_mat
+template <class M>
+inline constexpr bool is_pixel_mat_v = detail_pixel_mat::impl<M>::value;
+template <class M, class R = M>
+using if_pixel_mat_t = std::enable_if_t<is_pixel_mat_v<M>, R>;
 
 }  // namespace traits
 

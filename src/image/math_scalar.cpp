@@ -7,23 +7,23 @@
 namespace stb::detail {
 namespace {
 
-void u8_to_f32_scalar(const std::uint8_t* s, float* d, std::size_t n) { u8_to_f32_row(s, d, n); }
-void f32_to_u8_scalar(const float* s, std::uint8_t* d, std::size_t n) { f32_to_u8_row(s, d, n); }
-void fir_h_scalar(const float* p, float* d, std::size_t n, const float* t, int nt, std::size_t stride) {
-    fir_h_row(p, d, n, t, nt, stride);
-}
-void fir_v_scalar(const float* const* rows, float* d, std::size_t n, const float* t, int nt) {
-    fir_v_row(rows, d, n, t, nt);
-}
-void add_scalar(const float* a, float* acc, std::size_t n) { add_row(a, acc, n); }
-void magnitude_scalar(const float* dx, const float* dy, float* out, std::size_t n) { magnitude_row(dx, dy, out, n); }
+STB_MATH_BACKEND(scalar_backend, )
 
 }  // namespace
 
-const math_kernels& math_scalar_kernels() noexcept {
-    static const math_kernels k = {&u8_to_f32_scalar, &f32_to_u8_scalar, &fir_h_scalar,
-                                   &fir_v_scalar,     &add_scalar,       &magnitude_scalar};
-    return k;
+template <class F>
+const row_kernels<F>& scalar_row_math() noexcept {
+    return scalar_backend::rows<F>();
 }
+template <class T, class F>
+const convert_kernels<T, F>& scalar_convert_math() noexcept {
+    return scalar_backend::convert<T, F>();
+}
+
+template const row_kernels<float>& scalar_row_math<float>() noexcept;
+template const row_kernels<double>& scalar_row_math<double>() noexcept;
+template const convert_kernels<std::uint8_t, float>& scalar_convert_math<std::uint8_t, float>() noexcept;
+template const convert_kernels<std::uint16_t, float>& scalar_convert_math<std::uint16_t, float>() noexcept;
+template const convert_kernels<std::uint32_t, double>& scalar_convert_math<std::uint32_t, double>() noexcept;
 
 }  // namespace stb::detail

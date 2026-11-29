@@ -345,3 +345,53 @@ UTEST(libstb_wide_tests, test_the_median_of_a_32_bit_image_is_exact_where_a_floa
     n.row(2)[2] = 65535;
     EXPECT_EQ(stb::median_filter(n, 1).row(2)[2], 30001);
 }
+
+UTEST(libstb_wide_tests, test_a_32_bit_image_is_filtered_in_double_so_no_value_is_lost) {
+    // an identity kernel must give the picture back to the last bit; through float (24 bits) the values 4e9 + i would be merged
+    stb::mat<std::uint32_t> m(7, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 7; ++x) m.row(y)[x] = 4000000000u + std::uint32_t(x + 7 * y);
+    stb::mat32f identity(3, 3, 1);
+    identity.row(1)[1] = 1.0f;
+    const stb::mat<std::uint32_t> same = stb::convolve(m, identity);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 7; ++x) EXPECT_EQ(same.row(y)[x], m.row(y)[x]);
+    // the separable form and a box blur of a flat picture too
+    stb::mat32f one(1, 1, 1);
+    one.row(0)[0] = 1.0f;
+    const stb::mat<std::uint32_t> sep = stb::convolve(m, one, one);
+    EXPECT_EQ(sep.row(3)[4], m.row(3)[4]);
+    stb::mat<std::uint32_t> flat(9, 6, 1);
+    for (int y = 0; y < 6; ++y)
+        for (int x = 0; x < 9; ++x) flat.row(y)[x] = 4294967295u - 1u;
+    EXPECT_EQ(stb::box_blur(flat, 2).row(2)[3], 4294967294u);
+    EXPECT_EQ(stb::gaussian_blur(flat, 1.0f).row(2)[3], 4294967294u);
+}
+
+UTEST(libstb_wide_tests, test_a_double_image_is_filtered_in_double) {
+    const stb::mat32f f = stb::cast<float>(make_picture(21, 17, 3));
+    stb::mat<double> d(f.width(), f.height(), f.channels());
+    for (std::size_t i = 0; i < f.size(); ++i) d.data()[i] = double(f.data()[i]);
+    // the same filters as for floats, to the precision of a float
+    const stb::mat32f blur_f = stb::gaussian_blur(f, 1.3f);
+    const stb::mat<double> blur_d = stb::gaussian_blur(d, 1.3f);
+    ASSERT_EQ(blur_d.size(), blur_f.size());
+    double worst = 0.0;
+    for (std::size_t i = 0; i < blur_f.size(); ++i) worst = std::max(worst, std::fabs(double(blur_f.data()[i]) - blur_d.data()[i]));
+    EXPECT_LT(worst, 1e-5);
+    // an identity kernel is exact on doubles, not only to a float
+    stb::mat<double> v(5, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) v.row(y)[x] = 1.0 / 3.0 + double(x + 5 * y) * 1e-12;
+    stb::mat32f identity(3, 3, 1);
+    identity.row(1)[1] = 1.0f;
+    const stb::mat<double> same = stb::convolve(v, identity);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) EXPECT_EQ(same.row(y)[x], v.row(y)[x]);
+    // a step of height 1 gives 4 for sobel and 16 for scharr, as it does for floats
+    stb::mat<double> step(6, 3, 1);
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 6; ++x) step.row(y)[x] = x < 3 ? 0.0 : 1.0;
+    EXPECT_NEAR(stb::sobel(step).dx.row(1)[3], 4.0f, 1e-5f);
+    EXPECT_NEAR(stb::scharr(step).dx.row(1)[3], 16.0f, 1e-5f);
+}

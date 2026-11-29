@@ -56,3 +56,15 @@ UTEST(libstb_traits_tests, test_what_a_function_takes_is_an_image_input_or_a_mat
     EXPECT_TRUE(is_pixel_input_v<mat_of<std::uint16_t>>);
     EXPECT_FALSE(is_image_input_v<mat_of<std::uint16_t>>);
 }
+
+UTEST(libstb_traits_tests, test_the_compute_type_holds_every_value_of_the_pixel_type_exactly) {
+    using namespace stb::traits;
+    static_assert(std::is_same_v<compute_t<std::uint8_t>, float> && std::is_same_v<compute_t<std::uint16_t>, float>);
+    static_assert(std::is_same_v<compute_t<float>, float>);
+    // a float has 24 bits of mantissa: 32 bits need a double
+    static_assert(std::is_same_v<compute_t<std::uint32_t>, double> && std::is_same_v<compute_t<double>, double>);
+    static_assert(is_float_pixel_v<float> && is_float_pixel_v<double> && !is_float_pixel_v<std::uint8_t> && !is_float_pixel_v<int>);
+    static_assert(is_pixel_v<std::uint16_t> && is_pixel_v<double> && !is_pixel_v<std::int32_t> && !is_pixel_v<std::uint64_t>);
+    static_assert(is_pixel_mat_v<stb::mat<double>> && is_pixel_mat_v<const stb::image8u&> && !is_pixel_mat_v<stb::mat32i> && !is_pixel_mat_v<int>);
+    EXPECT_TRUE(is_pixel_mat_v<stb::mat<std::uint32_t>>);
+}
