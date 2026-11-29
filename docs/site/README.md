@@ -40,6 +40,10 @@ The README of a topic has an `Inputs:` line (`Inputs: none` for no file) naming 
 
 One line in `languages.json` and a `<lang>/main.<ext>` file in each topic of `examples/`.
 
+## In CI
+
+The `build-docs` job does not rely on the `prebuild` hook: it runs `prepare.py check` first (fail fast), then, after `pip install` of the libstb it just built and the examples test, `prepare.py snippets`, `bench` and `figures` as one step of their own, and builds with `npx docusaurus build`. A failing example therefore fails that step, with the example's own output, and not a later build.
+
 ## Publishing
 
 The CI job `build-docs` (`.github/workflows/cmake.yml`) builds the site with `DOCS_URL` and `DOCS_BASE_URL` taken from the repository, and the orchestrator's `deploy-pages` job publishes it, with the coverage dashboard under `/coverage`, at https://mohammadraziei.github.io/libstb/ (ADR-0004). Set Settings, Pages, Source: "GitHub Actions" once, or the address keeps answering 404. Locally the site is at http://localhost:3000/libstb/. There is no separate Pages workflow: two workflows deploying to one site would overwrite each other.
