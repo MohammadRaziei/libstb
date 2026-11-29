@@ -60,6 +60,8 @@ template <class T>
 STB_API gradients sobel_mat(const mat<T>& src, edge_mode edge);
 template <class T>
 STB_API gradients scharr_mat(const mat<T>& src, edge_mode edge);
+template <class T>
+STB_API filter_out_t<T> bilateral_mat(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge);
 }  // namespace detail
 
 // The kernel is laid over each pixel as it is (a correlation: not flipped, like OpenCV's filter2D and
@@ -134,8 +136,12 @@ STB_API image8u median_filter(const mat8u& src, int radius, edge_mode edge = edg
 // RGBA; more throw invalid_argument). radius 0 changes nothing; radius must be 0 to 1000 and both sigmas positive and
 // finite, else invalid_argument. The cost grows with radius^2 per value. On floats a neighbour that is NaN is left out
 // and a NaN pixel stays NaN.
-STB_API mat32f bilateral_filter(const mat32f& src, int radius, float sigma_space, float sigma_range, edge_mode edge = edge_mode::clamp);
-STB_API image8u bilateral_filter(const mat8u& src, int radius, float sigma_space, float sigma_range, edge_mode edge = edge_mode::clamp);
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> bilateral_filter(const M& src, int radius, float sigma_space,
+                                                                                      float sigma_range,
+                                                                                      edge_mode edge = edge_mode::clamp) {
+    return detail::bilateral_mat<traits::mat_value_t<M>>(src, radius, sigma_space, sigma_range, edge);
+}
 
 // ---- guided_filter: smooths like a bilateral filter, keeping the edges of a guide, at a cost that does not depend on
 // the radius (box means only). In every (2 * radius + 1)-square the output is a linear function of the guide that fits
@@ -164,10 +170,6 @@ STB_API mat<T> median_mat(const mat<T>& src, int radius, edge_mode edge);
 template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
     return detail::median_mat<T>(src, radius, edge);
-}
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> bilateral_filter(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge = edge_mode::clamp) {
-    return detail::via_float(src, [&](const mat32f& f) { return bilateral_filter(f, radius, sigma_space, sigma_range, edge); });
 }
 template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
 mat<T> guided_filter(const mat<T>& src, int radius, float eps, edge_mode edge = edge_mode::clamp) {

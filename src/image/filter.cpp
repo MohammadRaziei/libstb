@@ -548,12 +548,13 @@ void check_bilateral(int radius, float sigma_space, float sigma_range) {
 }
 
 // The weight of each tap of the window by its distance: exp(-(dx^2 + dy^2) / (2 sigma^2)), row by row.
-std::vector<float> bilateral_space_weights(int r, float sigma) {
+template <class F>
+std::vector<F> bilateral_space_weights(int r, float sigma) {
     const int side = 2 * r + 1;
     const double inv = 1.0 / (2.0 * double(sigma) * double(sigma));
-    std::vector<float> ws(std::size_t(side) * std::size_t(side));
+    std::vector<F> ws(std::size_t(side) * std::size_t(side));
     for (int dy = -r; dy <= r; ++dy)
-        for (int dx = -r; dx <= r; ++dx) ws[std::size_t(dy + r) * std::size_t(side) + std::size_t(dx + r)] = float(std::exp(-double(dx * dx + dy * dy) * inv));
+        for (int dx = -r; dx <= r; ++dx) ws[std::size_t(dy + r) * std::size_t(side) + std::size_t(dx + r)] = F(std::exp(-double(dx * dx + dy * dy) * inv));
     return ws;
 }
 
@@ -562,27 +563,32 @@ std::vector<float> bilateral_space_weights(int r, float sigma) {
 // (all colour channels together, in units of the full range: a level divided by the maximum of the type). The alpha channel is
 // copied. On floats a tap with a NaN is left out and a NaN pixel stays NaN.
 //
-// An integer type keeps the squared distance as an integer, in levels squared, and takes the range weight from a table of every
-// possible value when the table is small (8 bits: 195076 entries); a type with more levels (16 bits) evaluates it for every tap.
+// The sums are made in traits::compute_t<T> (float for 8 and 16 bits and for float, double for 32 bits and for double). An integer
+// type keeps the squared distance in levels squared, as an exact 64-bit integer while it cannot overflow (the type has at most 30
+// bits) and as a double beyond that, and takes the range weight from a table of every possible value when the table is small (8 bits:
+// 195076 entries); a type with more levels evaluates it for every tap.
 template <class T>
 void bilateral_run(const mat<T>& src, mat<T>& out, int r, float sigma_space, float sigma_range, edge_mode edge) {
     using px_range = pixel_range<T>;
+    using F = traits::compute_t<T>;
+    // the squared distance: exact in an int64 while 4 channels of (2^digits)^2 fit in 63 bits, else a double
+    using d2_t = std::conditional_t<px_range::is_integer, std::conditional_t<(2 * std::numeric_limits<T>::digits + 2 <= 63), std::int64_t, double>, F>;
     const int w = src.width(), h = src.height(), c = src.channels();
     const int colour = (c == 2 || c == 4) ? c - 1 : c;
     const int side = 2 * r + 1;
     const std::size_t pw = std::size_t(w) + 2 * std::size_t(r);
-    const std::vector<float> ws = bilateral_space_weights(r, sigma_space);
+    const std::vector<F> ws = bilateral_space_weights<F>(r, sigma_space);
     const double inv_range = 1.0 / (2.0 * double(sigma_range) * double(sigma_range));
     const double max2 = double(px_range::max) * double(px_range::max);  // the largest squared distance of one channel, in levels
 
     constexpr std::size_t table_limit = std::size_t(1) << 20;  // entries
     const bool use_table = px_range::is_integer && double(colour) * max2 + 1.0 <= double(table_limit);
-    std::vector<float> lut;  // the range weight of every possible squared distance (in levels squared)
+    std::vector<F> lut;  // the range weight of every possible squared distance (in levels squared)
     if (use_table) {
         lut.resize(std::size_t(colour) * std::size_t(max2) + 1u);
-        for (std::size_t d = 0; d < lut.size(); ++d) lut[d] = float(std::exp(-(double(d) / max2) * inv_range));
+        for (std::size_t d = 0; d < lut.size(); ++d) lut[d] = F(std::exp(-(double(d) / max2) * inv_range));
     }
-    const float inv_range_f = float(inv_range);
+    const F inv_range_f = F(inv_range);
 
     std::vector<std::vector<T>> planes;
     planes.reserve(std::size_t(colour));
@@ -606,33 +612,28 @@ void bilateral_run(const mat<T>& src, mat<T>& out, int r, float sigma_space, flo
                     for (int k = 0; k < colour; ++k) px[k] = std::numeric_limits<T>::quiet_NaN();
                     continue;
                 }
-                float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                float wsum = 0.0f;
+                F acc[4] = {F(0), F(0), F(0), F(0)};
+                F wsum = F(0);
                 for (int dy = 0; dy < side; ++dy) {
                     const std::size_t row = (y + std::size_t(dy)) * pw + std::size_t(x);
                     for (int dx = 0; dx < side; ++dx) {
                         const std::size_t idx = row + std::size_t(dx);
                         T v[4];
-                        std::conditional_t<px_range::is_integer, std::int64_t, float> d2 = 0;
+                        d2_t d2 = 0;
                         bool skip = false;
                         for (int k = 0; k < colour; ++k) {
                             v[k] = planes[std::size_t(k)][idx];
-                            if constexpr (px_range::is_integer) {
-                                const std::int64_t d = std::int64_t(v[k]) - std::int64_t(centre[k]);
-                                d2 += d * d;
-                            } else {
-                                skip = skip || v[k] != v[k];
-                                const float d = v[k] - centre[k];
-                                d2 += d * d;
-                            }
+                            if constexpr (!px_range::is_integer) skip = skip || v[k] != v[k];
+                            const d2_t d = d2_t(v[k]) - d2_t(centre[k]);
+                            d2 += d * d;
                         }
                         if (skip) continue;
-                        float rw;
-                        if constexpr (px_range::is_integer) rw = use_table ? lut[std::size_t(d2)] : float(std::exp(-(double(d2) / max2) * inv_range));
+                        F rw;
+                        if constexpr (px_range::is_integer) rw = use_table ? lut[std::size_t(d2)] : F(std::exp(-(double(d2) / max2) * inv_range));
                         else rw = std::exp(-d2 * inv_range_f);
-                        const float wgt = ws[std::size_t(dy) * std::size_t(side) + std::size_t(dx)] * rw;
+                        const F wgt = ws[std::size_t(dy) * std::size_t(side) + std::size_t(dx)] * rw;
                         wsum += wgt;
-                        for (int k = 0; k < colour; ++k) acc[k] += wgt * float(v[k]);
+                        for (int k = 0; k < colour; ++k) acc[k] += wgt * F(v[k]);
                     }
                 }
                 for (int k = 0; k < colour; ++k) px[k] = px_range::store(acc[k] / wsum);  // the middle tap alone weighs 1, so wsum >= 1
@@ -643,25 +644,25 @@ void bilateral_run(const mat<T>& src, mat<T>& out, int r, float sigma_space, flo
 
 }  // namespace
 
-mat32f bilateral_filter(const mat32f& src, int radius, float sigma_space, float sigma_range, edge_mode edge) {
+template <class T>
+detail::filter_out_t<T> detail::bilateral_mat(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge) {
     check_bilateral(radius, sigma_space, sigma_range);
-    if (src.empty()) return mat32f();
+    if (src.empty()) return detail::filter_out_t<T>();
     if (src.channels() > 4) throw std::invalid_argument("expected an image of 1 to 4 channels (gray, gray + alpha, RGB, RGBA)");
-    if (radius == 0) return src.copy();
-    mat32f out(src.width(), src.height(), src.channels());
-    bilateral_run(src, out, radius, sigma_space, sigma_range, edge);
+    if (radius == 0) return detail::filter_out_t<T>(src.copy());
+    detail::filter_out_t<T> out = make_out<T>(src.width(), src.height(), src.channels());
+    bilateral_run<T>(src, out, radius, sigma_space, sigma_range, edge);
     return out;
 }
 
-image8u bilateral_filter(const mat8u& src, int radius, float sigma_space, float sigma_range, edge_mode edge) {
-    check_bilateral(radius, sigma_space, sigma_range);
-    if (src.empty()) return image8u();
-    if (src.channels() > 4) throw std::invalid_argument("expected an image of 1 to 4 channels (gray, gray + alpha, RGB, RGBA)");
-    if (radius == 0) return image8u(src.copy());
-    image8u out(src.width(), src.height(), pixel_format_from_channels(src.channels()));
-    bilateral_run<std::uint8_t>(src, out, radius, sigma_space, sigma_range, edge);
-    return out;
-}
+#define STB_INSTANTIATE_BILATERAL(T) \
+    template STB_API detail::filter_out_t<T> detail::bilateral_mat<T>(const mat<T>&, int, float, float, edge_mode);
+STB_INSTANTIATE_BILATERAL(std::uint8_t)
+STB_INSTANTIATE_BILATERAL(std::uint16_t)
+STB_INSTANTIATE_BILATERAL(std::uint32_t)
+STB_INSTANTIATE_BILATERAL(float)
+STB_INSTANTIATE_BILATERAL(double)
+#undef STB_INSTANTIATE_BILATERAL
 
 // ============================================================================================ guided
 

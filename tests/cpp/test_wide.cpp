@@ -395,3 +395,37 @@ UTEST(libstb_wide_tests, test_a_double_image_is_filtered_in_double) {
     EXPECT_NEAR(stb::sobel(step).dx.row(1)[3], 4.0f, 1e-5f);
     EXPECT_NEAR(stb::scharr(step).dx.row(1)[3], 16.0f, 1e-5f);
 }
+
+UTEST(libstb_wide_tests, test_the_bilateral_filter_of_a_32_bit_image_keeps_every_value_and_does_not_overflow) {
+    // a flat picture stays as it is: with a squared distance of (2^32)^2 an int64 would overflow, and through float 4e9 + i is lost
+    stb::mat<std::uint32_t> flat(9, 7, 1);
+    for (int y = 0; y < 7; ++y)
+        for (int x = 0; x < 9; ++x) flat.row(y)[x] = 4000000001u;
+    EXPECT_EQ(stb::bilateral_filter(flat, 2, 1.5f, 0.2f).row(3)[4], 4000000001u);
+    // two plateaus the whole range apart (a squared distance of 1.8e19, more than an int64 holds): each stays exactly its own level
+    stb::mat<std::uint32_t> edge(10, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 10; ++x) edge.row(y)[x] = x < 5 ? 7u : 4294967290u;
+    const stb::mat<std::uint32_t> out = stb::bilateral_filter(edge, 2, 2.0f, 0.05f);
+    EXPECT_EQ(out.row(2)[1], 7u);
+    EXPECT_EQ(out.row(2)[8], 4294967290u);
+    // 16 bits and 8 bits agree on the same picture (to a level)
+    const mat8u src = make_picture(25, 19, 3);
+    EXPECT_LE(largest_difference(stb::bilateral_filter(src, 2, 1.5f, 0.2f), narrow(stb::bilateral_filter(widen<std::uint16_t>(src), 2, 1.5f, 0.2f))), 1);
+}
+
+UTEST(libstb_wide_tests, test_the_bilateral_filter_takes_a_double_image_and_keeps_its_precision) {
+    stb::mat<double> d(8, 6, 1);
+    for (int y = 0; y < 6; ++y)
+        for (int x = 0; x < 8; ++x) d.row(y)[x] = 0.25 + 1e-13 * double(x + 8 * y);
+    const stb::mat<double> out = stb::bilateral_filter(d, 1, 1.0f, 0.5f);
+    // every value is a weighted mean of values between 0.25 and 0.25 + 4.7e-12: it stays inside, to the last digits (a float could not tell)
+    double lo = 1.0, hi = 0.0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        lo = std::min(lo, out.data()[i]);
+        hi = std::max(hi, out.data()[i]);
+    }
+    EXPECT_GE(lo, 0.25);
+    EXPECT_LE(hi, 0.25 + 1e-13 * 47.0);
+    EXPECT_GT(hi - lo, 1e-12);  // and the differences are still there
+}

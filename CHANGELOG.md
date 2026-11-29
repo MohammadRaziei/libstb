@@ -7,6 +7,9 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+### Added
+- **`bilateral_filter` is written once for every pixel type, and takes a `mat<double>` too.** The sums are made in `traits::compute_t<T>` (double for a 32-bit picture, so no value is lost through float) and the squared colour distance of an integer type is an exact 64-bit integer while it cannot overflow (up to 30 bits) and a double beyond (a 32-bit distance reaches 1.8e19). 8 bits is unchanged, with its table of range weights; 16 and 32 bits no longer go through a float copy of the image. **Breaking (internal):** the overloads `bilateral_filter(const mat32f&)` and `bilateral_filter(const mat8u&)` are one function template (the same calls work) and `detail::bilateral_mat<T>` is the exported one.
+
 ## [0.11.1] - 2026-11-29
 
 ### Added
