@@ -8,7 +8,7 @@ import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
 
-A filter looks at the neighbourhood of every pixel and writes a new value. Each one returns a new image and leaves its input alone, works on 1 to 4 channels (an alpha channel is carried along, not filtered), and has SIMD and threaded paths that give the same bytes on every machine.
+A filter looks at the neighbourhood of every pixel and writes a new value. Each one returns a new image and leaves its input alone and works on 1 to 4 channels. Every channel is filtered, alpha included, except where a filter says otherwise: `bilateral_filter` copies the alpha, `unsharp_mask` never changes it, and `pixelize` weights the color by it. The SIMD code and the threads (a big picture is split between them) give the same bytes as the plain code on every machine.
 
 <Lang name="filters" />
 

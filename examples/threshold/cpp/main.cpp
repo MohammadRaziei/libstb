@@ -25,7 +25,7 @@ int main() {
     otsu.write("out/otsu.png");
     std::cout << "otsu level: " << level << " -> " << white(otsu) << " white pixels\n";
 
-    // A local level: a pixel is white when it is brighter than the mean of its 31 x 31 neighbourhood, minus 5.
+    // A local level: a pixel is white when it is above the mean of its 31 x 31 neighbourhood minus 5 levels.
     const stb::image local(stb::adaptive_threshold(camera, 15, 5.f, stb::adaptive_method::mean));
     local.write("out/adaptive.png");
     std::cout << "adaptive: " << white(local) << " white pixels\n";

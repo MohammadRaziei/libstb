@@ -22,7 +22,7 @@ otsu = stb.threshold(camera, level)
 otsu.write("out/otsu.png")
 print("otsu level:", level, "->", white(otsu), "white pixels")
 
-# A local level: a pixel is white when it is brighter than the mean of its 31 x 31 neighbourhood, minus 5.
+# A local level: a pixel is white when it is above the mean of its 31 x 31 neighbourhood minus 5 levels.
 local = stb.adaptive_threshold(camera, 15, 5.0, "mean")
 local.write("out/adaptive.png")
 print("adaptive:", white(local), "white pixels")

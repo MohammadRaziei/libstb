@@ -23,7 +23,7 @@ A picture has 1 channel (gray), 2 (gray and alpha), 3 (RGB) or 4 (RGBA). Alpha s
 
 ## Convert
 
-`convert` gives the picture the channel count you ask for. Going from RGB to RGBA adds an alpha channel of 255, fully opaque. Going from RGBA to RGB simply drops the alpha, which is not what you want when the picture has transparent parts: for those, use `flatten`.
+`convert` gives the picture the channel count you ask for. Going from RGB to RGBA adds an alpha channel of 255, fully opaque. Going from RGBA to RGB simply drops the alpha, which is not what you want when the picture has transparent parts: for those, use `flatten`. Going to gray takes `0.299 R + 0.587 G + 0.114 B` of the stored values, with no gamma step, as Pillow does.
 
 ## Split and merge
 

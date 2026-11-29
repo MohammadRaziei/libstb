@@ -1,0 +1,48 @@
+---
+id: resizer
+title: The Resizer
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+[Resize](resize.mdx) takes a filter by name. When you need more than that, the **Resizer** holds every setting of a resize in one object you build once: the filter, the edge, whether to blend in linear light, and a limit on the memory of the result. It is what `resize` uses when you give it nothing, and you can pass the same one to as many calls as you like.
+
+<Lang name="resizer" />
+
+<Compare size={150} items={[
+  { src: 'img/examples/resizer/linear_light.png', label: 'linear light (the default)', pixelated: true },
+  { src: 'img/examples/resizer/plain_srgb.png', label: 'plain sRGB', pixelated: true },
+]} />
+
+<Compare size={200} items={[
+  { src: 'img/examples/resizer/edge_clamp.png', label: 'edge clamp' },
+  { src: 'img/examples/resizer/edge_reflect.png', label: 'edge reflect' },
+  { src: 'img/examples/resizer/edge_wrap.png', label: 'edge wrap' },
+  { src: 'img/examples/resizer/edge_zero.png', label: 'edge zero' },
+]} />
+
+## Linear light
+
+Pixel values in a photograph are not proportional to light: they are stored with a curve (sRGB). Averaging them directly, as a resize does, makes bright and dark areas that are next to each other come out too dark. By default libstb converts to linear light, resizes, and converts back, which is the physically right way, and a little slower. The alpha channel is always blended linearly. `srgb=False` turns the conversion off. It is the setting to use when you compare with a library that does not do it, and for pictures that are not photographs (a mask, a normal map, a lookup table) where the numbers are data and not light.
+
+## The edge
+
+A filter reaches past the border of the picture, to pixels that do not exist, and `edge` decides what it finds there: `clamp` repeats the nearest edge pixel (the default), `reflect` mirrors the picture, `wrap` takes it from the opposite side, as for a tile that repeats, and `zero` reads black. The difference is a few pixels wide at the border, so the example enlarges a tiny picture to make it visible, and prints how far each mode is from `clamp`.
+
+## The limit
+
+`max_bytes` bounds the size of the **result** in bytes, 512 MiB by default (a result over 2 GiB is refused whatever the limit). A request for a 20 000 by 20 000 picture over a limit of 1 MiB is a limit error. It is the same rule as for [untrusted input](untrusted-input.mdx), and it matters when the size comes from a user.
+
+<Only lang="cpp">The Resizer is a small value: build it with chained calls (`stb::resizer(filter).edge(...).srgb(false).max_bytes(n)`) and pass its address to `resize`. A temporary would not survive the call, so keep it in a variable.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Build one', '`stb.Resizer(filter, edge=, srgb=, max_bytes=)`', '`stb::resizer(filter).edge(e).srgb(false).max_bytes(n)`'],
+  ['The filter', 'a name or a `stb.Resizer.Filter`', '`stb::resize_filter::mitchell`'],
+  ['The edge', '`stb.Resizer.Edge.CLAMP`, `REFLECT`, `WRAP`, `ZERO`', '`stb::resize_edge::clamp`, `reflect`, `wrap`, `zero`'],
+  ['Use it', '`img.resize(w, h, resizer)`', '`img.resize(w, h, &resizer)`'],
+]} />

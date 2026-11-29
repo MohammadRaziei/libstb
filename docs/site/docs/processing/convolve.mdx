@@ -1,0 +1,60 @@
+---
+id: convolve
+title: Convolution and gradients
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+The [filters](filters.mdx) are ready-made. A **convolution** is the general tool behind many of them: a small table of numbers, the **kernel**, is laid over every pixel, each number is multiplied by the pixel under it, and the sum is the new value. Choose the numbers and you choose the filter.
+
+<Lang name="convolve" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/convolve/sharpen.png', label: 'sharpen kernel' },
+  { src: 'img/examples/convolve/edges.png', label: 'edge kernel (gray)' },
+  { src: 'img/examples/convolve/box.png', label: 'box 5 x 5' },
+  { src: 'img/examples/convolve/binomial.png', label: 'binomial, separable' },
+]} />
+
+## Kernels
+
+A kernel has an odd width and an odd height, so it has a center to put on the pixel, and one channel. The same kernel is used on every channel of the picture, alpha included. A few of the usual ones:
+
+- **sharpen**: `[[0, -1, 0], [-1, 5, -1], [0, -1, 0]]`. The numbers add up to 1, so flat areas stay as they are and edges are stressed.
+- **edges**: `[[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]]`. The numbers add up to 0, so flat areas go black and only the edges remain.
+- **box**: every number is `1 / (w * h)`. It averages.
+
+A kernel whose numbers add up to 1 keeps the brightness. A result that falls outside 0 to 255 is clamped, which is why the edge picture is dark.
+
+The kernel is laid over each pixel **as it is**, not flipped (a correlation, like OpenCV's `filter2D` and Pillow's `Kernel`). For the usual symmetric kernels there is no difference.
+
+## Two kernels instead of one
+
+Many kernels are the product of a row and a column. A 5 by 5 Gaussian is a row of 5 numbers and the same column. Giving the two instead of the product costs `5 + 5` multiplications per value and not `5 * 5`, and the cost grows with the sum of the sides and not with the area. The binomial row `1 4 6 4 1` over 16 is the classic cheap approximation of a Gaussian, and the example prints how close it is. For the real one, `gaussian_kernel(sigma)` gives the row of a Gaussian of the standard deviation `sigma`, to use as both kernels, and `gaussian_blur` does it for you.
+
+## Gradients
+
+A gradient says how fast the values change, which is where the edges are. `sobel` and `scharr` return two pictures, the change to the right (`dx`) and the change downwards (`dy`), as **float** images that can be negative. A step of height 1 gives 4 with Sobel and 16 with Scharr, the one with the heavier smoothing across. `magnitude` combines them into the strength of the edge, the square root of `dx` squared plus `dy` squared. Canny, on the [filters](filters.mdx) page, is made from these.
+
+<Only lang="python">`sobel`, `scharr` and `magnitude` return and take NumPy float32 arrays, so they need `pip install "libstb[numpy]"`.</Only>
+<Only lang="cpp">`sobel` and `scharr` return a `gradients` pair of `mat32f`, and `magnitude(dx, dy)` combines them.</Only>
+
+A kernel with an even width or height has no center and is rejected: <Only lang="python">a `ValueError`</Only><Only lang="cpp">a `std::invalid_argument`</Only>, as is a kernel with more than one channel.
+
+## The edge
+
+As for every filter, `edge` says what is read past the border: `clamp` (the default), `reflect`, `mirror`, `wrap` or `zero`.
+
+## API at a glance
+
+<Differ rows={[
+  ['A kernel', 'a list of lists of numbers', '`stb::mat32f{{a, b, c}, {d, e, f}, {g, h, i}}`'],
+  ['Convolve', '`stb.convolve(img, kernel, edge=)`', '`stb::convolve(img, kernel, edge)`'],
+  ['Row and column kernels', '`stb.convolve(img, row, col)`', '`stb::convolve(img, row, col)`'],
+  ['The taps of a Gaussian', '`stb.gaussian_kernel(sigma, radius=0)`', '`stb::gaussian_kernel(sigma, radius)`'],
+  ['Gradients', '`dx, dy = stb.sobel(img)`, `stb.scharr(img)`', '`stb::sobel(img)`, `stb::scharr(img)`'],
+  ['Strength of the edge', '`stb.magnitude(dx, dy)`', '`stb::magnitude(dx, dy)`'],
+]} />

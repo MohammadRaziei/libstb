@@ -27,7 +27,7 @@ Tone is how the brightness of a picture is spread between black and white. A pic
 - **auto_contrast(cutoff)** drops the darkest and brightest `cutoff` percent of the pixels and stretches what is left to the whole range, like Pillow's `ImageOps.autocontrast`.
 - **clahe(clip_limit, tiles_x, tiles_y)** is contrast-limited adaptive equalization: every tile is equalized on its own, with its histogram cut at `clip_limit` times the mean count of a bin (2 to 4 is usual), and each pixel mixes the mappings of its four nearest tiles. It brings out local detail without the harshness of a global equalize.
 - **gamma(g)** brightens the middle tones for a value above 1 and darkens them below 1, and leaves black and white where they are.
-- **levels(in_black, in_white, gamma, out_black, out_white)** is the Levels dialog of an image editor. Every value is a fraction of the full range.
+- **levels(in_black, in_white, gamma, out_black, out_white)** is the Levels dialog of an image editor: the range from `in_black` to `in_white` is stretched to the full range, raised to the power `1 / gamma` (a `gamma` above 1 brightens the middle) and put between `out_black` and `out_white`. All the levels are fractions of the full range.
 - **match_histogram(reference)** moves the levels of one picture so that its histogram follows the histogram of another, of any size with the same channels. The astronaut above takes on the tones of the cat.
 
 ## Luma or per channel

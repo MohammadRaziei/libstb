@@ -21,10 +21,10 @@ A superpixel is a small compact region of a picture whose pixels look alike. A p
 
 - **slico**, the default, is SLIC where every region adapts its own compactness, so there is nothing to tune.
 - **slic** is k-means on color and position, with one compactness for every region.
-- **snic** makes one pass over the pixels in order of distance: no iterations, and the regions are connected by construction.
+- **snic** is one pass over the picture, with no iterations.
 - **sicle** starts from many more seeds than regions and drops the least relevant ones, run after run. It follows edges closely and gives exactly `count` regions.
 
-`compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. It is not used by `sicle`. The number of regions that comes out is close to `count` but is not exactly it, except for `sicle`.
+`compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. It is not used by `sicle`. The number of regions that comes out is about `count`, and exactly `count` for `sicle`.
 
 ## The result
 
@@ -32,7 +32,7 @@ The result is a map of which region every pixel is in, with:
 
 - `count`, the number of regions, and `label(x, y)`, the region of a pixel;
 - `boundaries(color)`, an RGBA image that is transparent except where a region ends;
-- `overlay(img, color)`, the picture with the borders drawn in (red by default);
+- `overlay(img, color)`, the picture with the borders drawn in (red by default; a gray picture becomes RGB);
 - `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone.
 
 ## API at a glance

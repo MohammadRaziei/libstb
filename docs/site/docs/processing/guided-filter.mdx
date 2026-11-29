@@ -1,0 +1,38 @@
+---
+id: guided-filter
+title: Guided filter
+---
+
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+A Gaussian blur smooths everything, edges included. The [bilateral filter](filters.mdx) smooths without blurring edges, but its cost grows with the radius. The **guided filter** does the same job at a cost that does not depend on the radius at all, which makes it the one to use for a large radius: smoothing a photograph while its edges stay sharp, removing noise from a depth map along the edges of a photo, or making the detail layer for a local-contrast effect.
+
+<Lang name="guided-filter" />
+
+<Compare size={200} items={[
+  { src: 'img/examples/guided-filter/gentle.png', label: 'eps 0.001' },
+  { src: 'img/examples/guided-filter/strong.png', label: 'eps 0.05' },
+  { src: 'img/examples/guided-filter/gray_guide.png', label: 'gray guide, eps 0.01' },
+  { src: 'img/examples/guided-filter/blur.png', label: 'Gaussian blur, sigma 4' },
+]} />
+
+## How it works
+
+In every square of side `2 * radius + 1` the output is the straight-line function of the **guide** that fits the image best. Where the guide is flat, the line is flat and the output is the local mean: smooth. Where the guide has an edge, the line follows it and the edge stays. `eps` keeps the slope of the line down: a small value follows the guide closely, a large one flattens it, so a larger `eps` smooths more. It is in units of the full range squared, so 1e-3 is gentle.
+
+## The guide
+
+By default the guide is the picture itself, which smooths it and keeps its own edges. A guide can also be **another picture of the same size**, gray or color: a color guide uses the covariance of its three channels. The edges of the guide then steer the smoothing of the image, as in the third picture, where the gray version of the photo does it. An alpha channel is copied, and a radius of 0 changes nothing.
+
+<Only lang="cpp">In C++ the guide comes before the radius: `guided_filter(src, guide, radius, eps)`.</Only>
+
+## API at a glance
+
+<Differ rows={[
+  ['Smooth with its own edges', '`stb.guided_filter(img, radius, eps, edge=)`', '`stb::guided_filter(img, radius, eps, edge)`'],
+  ['With a guide', '`stb.guided_filter(img, radius, eps, guide)`', '`stb::guided_filter(img, guide, radius, eps)`'],
+  ['Compared with', '`stb.gaussian_blur(img, sigma)`', '`stb::gaussian_blur(img, sigma)`'],
+]} />

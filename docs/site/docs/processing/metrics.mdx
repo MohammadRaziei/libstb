@@ -24,9 +24,9 @@ How different are two pictures? A person looks and says "about the same". A prog
   ]}
 />
 
-MAE and MSE are plain arithmetic and say how far the numbers moved. PSNR is the MSE on a logarithmic scale and is the usual way to compare codecs. SSIM was made to follow what the eye notices, so a blur, which moves few numbers but loses structure, scores worse on SSIM than a JPEG with the same MAE.
+MAE and MSE are plain arithmetic and say how far the numbers moved. PSNR is the MSE on a logarithmic scale and is the usual way to compare codecs. SSIM (Wang et al. 2004, in an 11 by 11 Gaussian window, as scikit-image's) was made to follow what the eye notices, so a blur, which moves few numbers but loses structure, scores worse on SSIM than a JPEG with the same MAE.
 
-The two pictures need the same size and the same channels. PSNR of two identical pictures is infinite, so test with a copy that is a little different.
+The two pictures need the same size and the same channels, and every channel counts, alpha included. PSNR of two identical pictures is infinite, so test with a copy that is a little different.
 
 <Only lang="python">`ssim_map` gives the per-pixel SSIM as a NumPy array, so you can see where two pictures differ.</Only>
 

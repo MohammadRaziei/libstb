@@ -12,6 +12,7 @@ const sidebars: SidebarsConfig = {
         'image/open-and-inspect',
         'image/encode-formats',
         'image/resize',
+        'image/resizer',
         'image/geometry',
         'image/channels-and-alpha',
         'image/exif-orientation',
@@ -33,6 +34,8 @@ const sidebars: SidebarsConfig = {
       label: 'Processing',
       items: [
         'processing/filters',
+        'processing/convolve',
+        'processing/guided-filter',
         'processing/tone',
         'processing/color-spaces',
         'processing/threshold',

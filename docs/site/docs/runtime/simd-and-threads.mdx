@@ -18,7 +18,7 @@ You never have to set any of this. libstb picks the fastest SIMD backend your CP
 
 ## Threads
 
-`thread_count()` is the most threads, the calling one included, that one call on this thread may use. It is a ceiling, not a demand: a call with little work never starts a thread, and at the moment only the resize uses them. Results do not depend on the number of threads.
+`thread_count()` is the most threads, the calling one included, that one call on this thread may use. It is a ceiling, not a demand: every thread has to get at least about 250 microseconds of work, so a call with little work never starts one. The resize, the filters, tone and the superpixels use threads that way. Results do not depend on the number of threads: they are byte for byte what one thread gives.
 
 ## Changing them
 

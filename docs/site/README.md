@@ -55,4 +55,4 @@ The CI job `build-docs` (`.github/workflows/cmake.yml`) builds the site with `DO
 ## Not done yet
 
 - No Doxygen (C++) or Sphinx (Python) reference and so no `ApiLink`; `docs/guide.md` is on GitHub only.
-- Corners without a page of their own: `Resizer`, `convolve`, `guided_filter`, the Sobel and Scharr gradients, EXIF writing; the guide and the README have them.
+- Corners without a page of their own: `Outline` methods beyond the ones shown, `Loader` options beyond the ones shown, `imresize`; the guide and the README have them.

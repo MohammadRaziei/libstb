@@ -24,7 +24,7 @@ libstb had a Docusaurus home page and guide, a Doxygen (C++) and a Sphinx (Pytho
 
 ## Consequences
 
-- 32 topics, eight chapters: Image, Font, Canvas, Processing, zlib, Runtime, Interop (three Python-only topics, named by `Python only:` in their README) and Benchmarks. A few corners (`Resizer`, `convolve`, `guided_filter`, the Sobel and Scharr gradients, EXIF writing) have no page; the guide and the README describe them.
+- 32 topics, eight chapters: Image, Font, Canvas, Processing, zlib, Runtime, Interop (three Python-only topics, named by `Python only:` in their README) and Benchmarks. A few corners have no page of their own (the rarer `Outline` and `Loader` options); the guide and the README describe them.
 - The `docs` job installs libstb with the `numpy` and `pillow` extras, because the Interop topics and `components` need them; the test skips those topics where the packages are missing.
 - The numbered scripts of `examples/python/` and `examples/cpp/` are removed, because every one has a topic now.
 - The home page, the colours (`src/css/tokens.css` keeps libstb's token names for the benchmarks page; `custom.css` is httpp's) have not been checked in a browser here.
