@@ -41,6 +41,14 @@ using namespace nb::literals;
 
 namespace {
 
+// A matrix norm of an image: one float for a single channel, else a tuple with one float for each (no numpy needed).
+nb::object per_channel(const std::vector<double>& v) {
+    if (v.size() == 1) return nb::cast(v[0]);
+    nb::list l;
+    for (double d : v) l.append(d);
+    return nb::steal<nb::object>(PyList_AsTuple(l.ptr()));
+}
+
 using array_rw = nb::ndarray<nb::device::cpu>;          // only writable arrays match
 using array_ro = nb::ndarray<nb::ro, nb::device::cpu>;  // read-only ones too
 using bytes_in = nb::ndarray<const std::uint8_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
@@ -527,6 +535,33 @@ void bind_image(nb::module_& m) {
              "An independent image that owns its own pixels (a deep copy).")
         .def("__copy__", &image::copy, release())
         .def("__deepcopy__", [](const image& i, nb::handle) { return i.copy(); }, "memo"_a)
+
+        // --- reductions: over the raw values (a level, not level / max); the norms are those of numpy.linalg.norm for each channel ---
+        .def("sum", [](const image& i) { return i.sum(); }, "The sum of all the values (every channel), exact; 0 for an empty image.")
+        .def("mean", [](const image& i) { return i.mean(); }, "The mean of all the values (every channel). Raises ValueError for an empty image.")
+        .def("min", [](const image& i) { return i.min(); }, "The smallest value. Raises ValueError for an empty image.")
+        .def("max", [](const image& i) { return i.max(); }, "The largest value. Raises ValueError for an empty image.")
+        .def("abs_sum", [](const image& i) { return i.abs_sum(); }, "The sum of |v| over all the values.")
+        .def("abs_max", [](const image& i) { return i.abs_max(); }, "The largest |v|; 0 for an empty image.")
+        .def("norm_sq", [](const image& i) { return i.norm_sq(); }, "The sum of v * v over all the values (its square root is the Euclidean norm).")
+        .def("norm1", [](const image& i) { return per_channel(i.norm1()); },
+             "The matrix 1-norm of each channel (the largest column sum of |v|): a float for one channel, else a tuple with one float for each.")
+        .def("norm_inf", [](const image& i) { return per_channel(i.norm_inf()); },
+             "The matrix inf-norm of each channel (the largest row sum of |v|): a float for one channel, else a tuple.")
+        .def("norm_fro", [](const image& i) { return per_channel(i.norm_fro()); },
+             "The Frobenius norm of each channel (sqrt of the sum of v * v): a float for one channel, else a tuple.")
+        .def("norm2", [](const image& i) { return per_channel(i.norm2()); },
+             "The spectral norm of each channel (its largest singular value): a float for one channel, else a tuple.")
+        .def("norm_nuc", [](const image& i) { return per_channel(i.norm_nuc()); },
+             "The nuclear norm of each channel (the sum of its singular values): a float for one channel, else a tuple.")
+        .def("singular_values", [](const image& i, int channel) { return i.singular_values(channel); }, "channel"_a = 0,
+             "All the singular values of one channel, the largest first. Costs O(m n min(m, n)) for each sweep: seconds for 1000 x 1000.")
+        .def("equal", [](const image& a, const image& b) { return a.equal(b); }, "other"_a,
+             "True if the other image has the same size and channels and equal values.")
+        .def("allclose", [](const image& a, const image& b, double atol, double rtol) { return a.allclose(b, atol, rtol); }, "other"_a,
+             "atol"_a = 1e-8, "rtol"_a = 1e-5, "|a - b| <= atol + rtol * |b| for every value, as numpy.allclose; False for another shape.")
+        .def("diff_inf", [](const image& a, const image& b) { return a.diff_inf(b); }, "other"_a,
+             "The largest |a - b|. Raises ValueError for another shape.")
 
         // --- decoding: open(path, *, ...) and decode(bytes-like, *, ...) ---
         // The format is read (needs the GIL) before the decode, which runs without it.

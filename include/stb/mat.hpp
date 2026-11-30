@@ -142,6 +142,43 @@ inline std::size_t checked_value_count(int width, int height, int channels) {
 
 }  // namespace detail
 
+namespace detail {
+// What a reduction over the values of a mat gives. A sum is exact: an unsigned integer type adds in 64 bits without a sign, a signed one with it,
+// a float type in double (in blocks of a fixed size, added in order, so the result does not depend on the number of threads).
+template <class T>
+using sum_t = std::conditional_t<std::is_floating_point_v<T>, double, std::conditional_t<std::is_signed_v<T>, std::int64_t, std::uint64_t>>;
+template <class T>
+using abs_sum_t = std::conditional_t<std::is_floating_point_v<T>, double, std::uint64_t>;
+
+// The matrix norms of one channel (numpy.linalg.norm of a 2-D array).
+enum class matrix_norm { one, inf, fro, spectral, nuclear };
+
+template <class T>
+STB_API sum_t<T> sum_mat(const mat<T>& m);
+template <class T>
+STB_API double mean_mat(const mat<T>& m);
+template <class T>
+STB_API T min_mat(const mat<T>& m);
+template <class T>
+STB_API T max_mat(const mat<T>& m);
+template <class T>
+STB_API abs_sum_t<T> abs_sum_mat(const mat<T>& m);
+template <class T>
+STB_API double abs_max_mat(const mat<T>& m);
+template <class T>
+STB_API double norm_sq_mat(const mat<T>& m);
+template <class T>
+STB_API std::vector<double> matrix_norm_mat(const mat<T>& m, matrix_norm which);
+template <class T>
+STB_API std::vector<double> singular_values_mat(const mat<T>& m, int channel);
+template <class T>
+STB_API bool equal_mat(const mat<T>& a, const mat<T>& b);
+template <class T>
+STB_API bool allclose_mat(const mat<T>& a, const mat<T>& b, double atol, double rtol);
+template <class T>
+STB_API double diff_inf_mat(const mat<T>& a, const mat<T>& b);
+}  // namespace detail
+
 // A width x height array of T (std::uint8_t, float, std::int32_t, ...) with `channels` values per cell.
 //
 // Move-only: a mat never copies its values behind your back. Say so with copy(). The values may be
@@ -228,6 +265,38 @@ public:
         if (this->empty()) return mat();
         return mat(this->width_, this->height_, channels_, std::vector<T>(begin(), end()));
     }
+
+    // --- reductions ---
+    // Over all the values, every channel together, on the raw values (a level, not level / max). Computed in blocks of a fixed size and
+    // combined in order, so the result is the same for any number of threads. NaNs are ignored by min() and max() (NaN when every value is).
+    detail::sum_t<T> sum() const { return detail::sum_mat<T>(*this); }  // exact, see detail::sum_t; 0 when empty
+    double mean() const { return detail::mean_mat<T>(*this); }          // sum / count; throws invalid_argument when empty
+    T min() const { return detail::min_mat<T>(*this); }                 // throws invalid_argument when empty
+    T max() const { return detail::max_mat<T>(*this); }                 // throws invalid_argument when empty
+    detail::abs_sum_t<T> abs_sum() const { return detail::abs_sum_mat<T>(*this); }  // the sum of |v| (the 1-norm of the values as a vector)
+    double abs_max() const { return detail::abs_max_mat<T>(*this); }                 // the largest |v| (the inf-norm as a vector); 0 when empty
+    double norm_sq() const { return detail::norm_sq_mat<T>(*this); }                 // the sum of v * v; the Euclidean norm is its sqrt
+
+    // The matrix norms, one number for each channel (a channel is a height x width matrix), as numpy.linalg.norm(channel, ord): a gray
+    // image gives one number. They are empty for an empty mat.
+    std::vector<double> norm1() const { return detail::matrix_norm_mat<T>(*this, detail::matrix_norm::one); }    // the largest column sum of |v|
+    std::vector<double> norm_inf() const { return detail::matrix_norm_mat<T>(*this, detail::matrix_norm::inf); }  // the largest row sum of |v|
+    std::vector<double> norm_fro() const { return detail::matrix_norm_mat<T>(*this, detail::matrix_norm::fro); }  // sqrt of the sum of v * v
+    // The spectral norm: the largest singular value. Exact (the Jacobi method of singular_values) when the smaller side is at most 32,
+    // else a power iteration on A^T A, from a fixed start, to a relative 1e-13 or 2000 steps: two passes over the data per step.
+    std::vector<double> norm2() const { return detail::matrix_norm_mat<T>(*this, detail::matrix_norm::spectral); }
+    std::vector<double> norm_nuc() const { return detail::matrix_norm_mat<T>(*this, detail::matrix_norm::nuclear); }  // the sum of the singular values
+    // All the singular values of one channel, the largest first (min(height, width) of them): the one-sided Jacobi method, O(m n min(m, n))
+    // for each sweep (about 10) and m n doubles of memory: seconds for a 1000 x 1000 channel. Throws invalid_argument for a channel out of range.
+    std::vector<double> singular_values(int channel = 0) const { return detail::singular_values_mat<T>(*this, channel); }
+
+    // --- comparison (there is no operator==, which would be taken for a comparison of the objects) ---
+    // The same width, height and channels and equal values (a NaN is not equal to anything, itself included); false for another shape.
+    bool equal(const mat& other) const { return detail::equal_mat<T>(*this, other); }
+    // |a - b| <= atol + rtol * |b| for every value, as numpy.allclose; false for another shape or a NaN.
+    bool allclose(const mat& other, double atol = 1e-8, double rtol = 1e-5) const { return detail::allclose_mat<T>(*this, other, atol, rtol); }
+    // The largest |a - b| (NaN if any is NaN); throws invalid_argument for another shape.
+    double diff_inf(const mat& other) const { return detail::diff_inf_mat<T>(*this, other); }
 
     // --- accessors (width(), height(), empty(), data() and owner_deleter() come from the base) ---
     int cols() const noexcept { return this->width_; }
