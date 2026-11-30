@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -29,10 +28,9 @@ int main() {
     // The same picture through the table of a built-in tone function: gamma() is a table.
     const stb::image by_function = stb::gamma(camera, 1.8f);
     const stb::image by_table = stb::apply_lut(camera, stb::gamma_lut(1.8f));
-    const std::size_t n = std::size_t(camera.width()) * camera.height() * camera.channels();
-    std::cout << "gamma(1.8) is apply_lut of gamma_lut(1.8): " << (std::equal(by_function.data(), by_function.data() + n, by_table.data()) ? "yes" : "no") << "\n";
+    std::cout << "gamma(1.8) is apply_lut of gamma_lut(1.8): " << (by_function.equal(by_table) ? "yes" : "no") << "\n";
 
     // Applying a table is the same work for any picture of the same depth, however slow the table was to make.
     const stb::image twice = stb::apply_lut(stb::apply_lut(camera, invert), invert);
-    std::cout << "invert twice gives the picture back: " << (std::equal(twice.data(), twice.data() + n, camera.data()) ? "yes" : "no") << "\n";
+    std::cout << "invert twice gives the picture back: " << (twice.equal(camera) ? "yes" : "no") << "\n";
 }

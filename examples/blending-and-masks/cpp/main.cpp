@@ -30,7 +30,7 @@ int main() {
     const stb::image faded = badge.convert(stb::pixel_format::rgb).with_alpha(mask);
     photo.copy().blend(faded, 140, 70).write("out/faded.png");
     const stb::image back = faded.alpha();
-    std::cout << "alpha() gives the mask back: " << (std::equal(back.data(), back.data() + mask.width() * mask.height(), mask.data()) ? "yes" : "no") << "\n";
+    std::cout << "alpha() gives the mask back: " << (back.equal(mask) ? "yes" : "no") << "\n";
 
     // A Porter-Duff operator says how the alpha is shared. destination_out cuts the overlay's shape out of the picture.
     photo.convert(stb::pixel_format::rgba).blend(badge, 140, 70, stb::blend_mode::normal, 1.0f, stb::composite_op::destination_out).write("out/cutout.png");

@@ -1,22 +1,14 @@
-#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
-#include <numeric>
 #include <string>
 
 #include "stb.h"
 
 // The mean value of all the channels, as a whole number.
-static long mean(const stb::image& img) {
-    const std::size_t n = std::size_t(img.width()) * img.height() * img.channels();
-    return long(std::accumulate(img.data(), img.data() + n, std::uint64_t{0}) / n);
-}
+static long mean(const stb::image& img) { return long(img.mean()); }
 
-static const char* same(const stb::image& a, const stb::image& b) {
-    const std::size_t n = std::size_t(a.width()) * a.height() * a.channels();
-    return std::equal(a.data(), a.data() + n, b.data()) ? "yes" : "no";
-}
+static const char* same(const stb::image& a, const stb::image& b) { return a.equal(b) ? "yes" : "no"; }
 
 int main() {
     std::filesystem::create_directories("out");

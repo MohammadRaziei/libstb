@@ -45,5 +45,5 @@ int main() {
     std::cout << "premultiplied image: " << p.width() << " x " << p.height() << ", rows " << p.stride() << " bytes apart\n";
     const stb::image from_p = p.to_image();
     std::cout << "to_image() gives the same pixels as unpremultiplied(): "
-              << (std::equal(from_p.data(), from_p.data() + w * h * 4, restored.data()) ? "yes" : "no") << "\n";
+              << (from_p.equal(restored) ? "yes" : "no") << "\n";
 }

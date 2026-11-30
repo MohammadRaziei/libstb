@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -30,6 +29,5 @@ int main() {
 
     // A radius of 0 changes nothing.
     const stb::image same = stb::guided_filter(img, 0, 0.01f);
-    const std::size_t n = std::size_t(img.width()) * img.height() * img.channels();
-    std::cout << "radius 0 changes the picture: " << (std::equal(same.data(), same.data() + n, img.data()) ? "no" : "yes") << "\n";
+    std::cout << "radius 0 changes the picture: " << (same.equal(img) ? "no" : "yes") << "\n";
 }

@@ -1,6 +1,4 @@
-#include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -34,15 +32,13 @@ int main() {
     }
 
     // PNG is lossless: the pixels come back exactly. JPEG is not, and quality decides how far off they are.
-    const std::size_t n = std::size_t(img.width()) * img.height() * img.channels();
     const std::vector<std::uint8_t> png = img.to_png();
     const stb::image back = stb::image::decode(png.data(), png.size());
-    std::cout << "png round trip exact: " << (std::equal(img.data(), img.data() + n, back.data()) ? "yes" : "no") << "\n";
+    std::cout << "png round trip exact: " << (img.equal(back) ? "yes" : "no") << "\n";
     for (int quality : {20, 90}) {
         const std::vector<std::uint8_t> jpg = img.to_jpg(quality);
         const stb::image jpeg = stb::image::decode(jpg.data(), jpg.size());
-        int worst = 0;
-        for (std::size_t i = 0; i < n; ++i) worst = std::max(worst, std::abs(int(jpeg.data()[i]) - int(img.data()[i])));
+        const int worst = int(img.diff_inf(jpeg));
         std::cout << "jpg quality " << quality << ": the worst channel value is off by " << worst << "\n";
     }
 }
