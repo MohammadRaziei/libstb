@@ -44,6 +44,9 @@ namespace detail {
 // What a filter gives back: an image8u for 8 bits, a mat<T> for every other pixel type (8, 16 and 32 bits, float, double).
 template <class T>
 using filter_out_t = std::conditional_t<std::is_same_v<T, std::uint8_t>, image8u, mat<T>>;
+// The element types the in-place filters are built for: every pixel type.
+template <class T>
+using filter_inplace_t = std::enable_if_t<traits::is_pixel_v<T>, void>;
 
 // The filters below, written once for the pixel type T: the arithmetic is done in traits::compute_t<T> (float for 8 and 16 bits and
 // for float, double for 32 bits and for double), a level of an unsigned type is read as level / max, and the result is written back
@@ -187,49 +190,40 @@ mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::
 
 // The functions below take an image (1 to 4 channels: gray, gray + alpha, RGB, RGBA) and give back what they were
 // given (see tone.hpp for the three forms and the rules). The alpha channel is never changed. Floats are read as 0 to 1.
-// The work is done by the *_inplace templates, which libstb has built for std::uint8_t and for float.
+// The work is done by the *_inplace templates, which libstb has built for every pixel type (uint8_t, uint16_t, uint32_t, float, double).
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> unsharp_mask_inplace_mat(mat<T>& img, float sigma, float amount,
-                                                                  float threshold, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void unsharp_mask_inplace_mat(mat<T>& img, float sigma, float amount, float threshold, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { unsharp_mask_inplace_mat<float>(f, sigma, amount, threshold, edge); });
-}
+STB_API filter_inplace_t<T> unsharp_mask_inplace_mat(mat<T>& img, float sigma, float amount, float threshold, edge_mode edge);
 }  // namespace detail
 
 // ---- unsharp_mask: out = src + amount * (src - blur), where blur is gaussian_blur(src, sigma, edge), and a value whose
 // difference |src - blur| is below `threshold` (a fraction of the whole range, 0 to 1) is left alone. The result is
 // clamped to [0, 1] (a NaN stays NaN). amount 1 is "100 %" of Pillow's UnsharpMask; 0 changes nothing. Throws
 // invalid_argument for a sigma that is not a positive finite number, an amount that is not finite and >= 0, or a
-// threshold outside [0, 1]. Needs a float copy of the image while it works.
+// threshold outside [0, 1]. Needs a copy of the image in the compute type (traits::compute_t) while it works, unless it is the type.
 template <class M>
-traits::if_pixel_mutable_t<M> unsharp_mask_inplace(M& img, float sigma, float amount = 1.0f, float threshold = 0.0f,
+traits::if_pixel_mat_mutable_t<M> unsharp_mask_inplace(M& img, float sigma, float amount = 1.0f, float threshold = 0.0f,
                                                edge_mode edge = edge_mode::clamp) {
     detail::unsharp_mask_inplace_mat<traits::mat_value_t<M>>(img, sigma, amount, threshold, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_rvalue_t<M> unsharp_mask(M&& img, float sigma, float amount = 1.0f, float threshold = 0.0f,
+traits::if_pixel_mat_rvalue_t<M> unsharp_mask(M&& img, float sigma, float amount = 1.0f, float threshold = 0.0f,
                                           edge_mode edge = edge_mode::clamp) {
     unsharp_mask_inplace(img, sigma, amount, threshold, edge);
     return std::move(img);
 }
 template <class M>
-traits::if_pixel_t<M> unsharp_mask(const M& src, float sigma, float amount = 1.0f, float threshold = 0.0f,
+traits::if_pixel_mat_t<M> unsharp_mask(const M& src, float sigma, float amount = 1.0f, float threshold = 0.0f,
                                    edge_mode edge = edge_mode::clamp) {
     return unsharp_mask(src.copy(), sigma, amount, threshold, edge);
 }
 
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> pixelize_inplace_mat(mat<T>& img, int block_w, int block_h);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void pixelize_inplace_mat(mat<T>& img, int block_w, int block_h) {
-    via_float_inplace(img, [&](mat32f& f) { pixelize_inplace_mat<float>(f, block_w, block_h); });
-}
+STB_API filter_inplace_t<T> pixelize_inplace_mat(mat<T>& img, int block_w, int block_h);
 }  // namespace detail
 
 // ---- pixelize: the picture is cut into blocks of block_w x block_h values (block_h 0 means the same as block_w),
@@ -239,18 +233,18 @@ void pixelize_inplace_mat(mat<T>& img, int block_w, int block_h) {
 // a block becomes the plain mean of its alpha, so here the alpha channel does change. On 8 bits the means are exact
 // integer arithmetic rounded to the nearest. Throws invalid_argument for block_w below 1 or block_h below 0.
 template <class M>
-traits::if_pixel_mutable_t<M> pixelize_inplace(M& img, int block_w, int block_h = 0) {
+traits::if_pixel_mat_mutable_t<M> pixelize_inplace(M& img, int block_w, int block_h = 0) {
     detail::pixelize_inplace_mat<traits::mat_value_t<M>>(img, block_w, block_h);
     return img;
 }
 
 template <class M>
-traits::if_pixel_rvalue_t<M> pixelize(M&& img, int block_w, int block_h = 0) {
+traits::if_pixel_mat_rvalue_t<M> pixelize(M&& img, int block_w, int block_h = 0) {
     pixelize_inplace(img, block_w, block_h);
     return std::move(img);
 }
 template <class M>
-traits::if_pixel_t<M> pixelize(const M& src, int block_w, int block_h = 0) {
+traits::if_pixel_mat_t<M> pixelize(const M& src, int block_w, int block_h = 0) {
     return pixelize(src.copy(), block_w, block_h);
 }
 

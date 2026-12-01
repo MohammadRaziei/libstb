@@ -876,7 +876,10 @@ namespace {
 constexpr double sharpen_ns = 1.0;   // the combination of one value, per value
 constexpr double pixelize_ns = 1.0;  // reading and writing one value, per value
 
-inline float clamp01(float v) noexcept { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }  // NaN passes
+template <class F>
+inline F clamp01(F v) noexcept {  // NaN passes
+    return v < F(0) ? F(0) : (v > F(1) ? F(1) : v);
+}
 
 // 1 gray, 2 gray + alpha, 3 RGB, 4 RGBA: how many channels are colour. Throws for any other count.
 int colour_channels(int channels) {
@@ -885,56 +888,60 @@ int colour_channels(int channels) {
     return (channels == 2 || channels == 4) ? channels - 1 : channels;
 }
 
-// What goes into one block of pixelize: sums in 64-bit integers for an integer type (exact) and in double for floats.
+// What goes into one block of pixelize: sums in 64-bit integers for an integer type while they cannot overflow (a product of two values
+// of the type, added over up to 2^31 pixels, fits 64 bits for a type of at most 16 bits: exact), and in double for floats and for a
+// wider integer type (a 32-bit product is as big as the whole 64 bits).
 template <class T>
-using block_sum_t = std::conditional_t<std::is_floating_point_v<T>, double, std::uint64_t>;
+using block_sum_t = std::conditional_t<std::is_floating_point_v<T> || (2 * std::numeric_limits<T>::digits + 31 > 64), double, std::uint64_t>;
 
-// The mean num / den, rounded to the nearest for integers.
+// The mean num / den, rounded to the nearest for integers (a half goes up).
 template <class T>
 T mean_value(block_sum_t<T> num, block_sum_t<T> den) {
     if constexpr (std::is_floating_point_v<T>) return T(num / den);
+    else if constexpr (std::is_same_v<block_sum_t<T>, double>) return T(std::floor(num / den + 0.5));
     else return T((2 * num + den) / (2 * den));
 }
 
 }  // namespace
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::unsharp_mask_inplace_mat(mat<T>& img, float sigma, float amount, float threshold,
-                                                      edge_mode edge) {
+detail::filter_inplace_t<T> detail::unsharp_mask_inplace_mat(mat<T>& img, float sigma, float amount, float threshold, edge_mode edge) {
+    using F = traits::compute_t<T>;
     const mat32f g = gaussian_kernel(sigma);  // throws for a bad sigma
     if (!(amount >= 0.0f) || !std::isfinite(amount)) throw std::invalid_argument("amount must be a finite number >= 0");
     if (!(threshold >= 0.0f && threshold <= 1.0f)) throw std::invalid_argument("threshold must be in [0, 1]");
     if (img.empty()) return;
     const int c = img.channels(), colour = colour_channels(c);
 
-    // `base` holds the values as floats and is where the result is made; `blur` is the blurred copy.
-    mat32f converted;
-    if constexpr (std::is_same_v<T, std::uint8_t>) converted = cast<float>(img);
-    mat32f& base = [&]() -> mat32f& {
-        if constexpr (std::is_same_v<T, std::uint8_t>) return converted;
-        else return img;
+    // `base` holds the values as F and is where the result is made (the image itself when it is F); `blur` is the blurred copy.
+    mat<F> converted;
+    if constexpr (!std::is_same_v<T, F>) converted = cast<F>(img);
+    mat<F>& base = [&]() -> mat<F>& {
+        if constexpr (std::is_same_v<T, F>) return img;
+        else return converted;
     }();
-    const mat32f blur = gaussian_blur(base, sigma, edge);
+    const mat<F> blur = gaussian_blur(base, sigma, edge);
 
     const std::size_t pixels = std::size_t(img.width()) * std::size_t(img.height());
-    float* d = base.data();
-    const float* bl = blur.data();
+    F* d = base.data();
+    const F* bl = blur.data();
+    const F amt = F(amount), thr = F(threshold);
     parallel_for(pixels, double(c) * sharpen_ns, [&](std::size_t b, std::size_t e) {
         for (std::size_t p = b; p < e; ++p) {
             const std::size_t o = p * std::size_t(c);
             for (int ch = 0; ch < colour; ++ch) {
-                const float v = d[o + std::size_t(ch)];
-                const float diff = v - bl[o + std::size_t(ch)];
-                d[o + std::size_t(ch)] = clamp01(std::fabs(diff) < threshold ? v : v + amount * diff);
+                const F v = d[o + std::size_t(ch)];
+                const F diff = v - bl[o + std::size_t(ch)];
+                d[o + std::size_t(ch)] = clamp01<F>(std::fabs(diff) < thr ? v : v + amt * diff);
             }
             // the alpha channel (if any) keeps its value; for floats it is not clamped, as nothing here reads it as a level
         }
     });
-    if constexpr (std::is_same_v<T, std::uint8_t>) detail::convert_math<std::uint8_t, float>().from(base.data(), img.data(), img.size());
+    if constexpr (!std::is_same_v<T, F>) detail::convert_math<T, F>().from(base.data(), img.data(), img.size());
 }
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::pixelize_inplace_mat(mat<T>& img, int block_w, int block_h) {
+detail::filter_inplace_t<T> detail::pixelize_inplace_mat(mat<T>& img, int block_w, int block_h) {
     if (block_w < 1) throw std::invalid_argument("block_w must be >= 1");
     if (block_h < 0) throw std::invalid_argument("block_h must be >= 0");
     if (block_h == 0) block_h = block_w;
@@ -978,9 +985,14 @@ traits::if_image_t<mat<T>, void> detail::pixelize_inplace_mat(mat<T>& img, int b
     });
 }
 
-template STB_API void detail::unsharp_mask_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, float, float, float, edge_mode);
-template STB_API void detail::unsharp_mask_inplace_mat<float>(mat<float>&, float, float, float, edge_mode);
-template STB_API void detail::pixelize_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, int, int);
-template STB_API void detail::pixelize_inplace_mat<float>(mat<float>&, int, int);
+#define STB_INSTANTIATE_INPLACE(T)                                                                                                       \
+    template STB_API void detail::unsharp_mask_inplace_mat<T>(mat<T>&, float, float, float, edge_mode);                                 \
+    template STB_API void detail::pixelize_inplace_mat<T>(mat<T>&, int, int);
+STB_INSTANTIATE_INPLACE(std::uint8_t)
+STB_INSTANTIATE_INPLACE(std::uint16_t)
+STB_INSTANTIATE_INPLACE(std::uint32_t)
+STB_INSTANTIATE_INPLACE(float)
+STB_INSTANTIATE_INPLACE(double)
+#undef STB_INSTANTIATE_INPLACE
 
 }  // namespace stb

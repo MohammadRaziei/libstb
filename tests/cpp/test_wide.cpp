@@ -482,3 +482,75 @@ UTEST(libstb_wide_tests, test_the_guided_filter_uses_the_guide_it_is_given) {
     EXPECT_LT(smoothed, 50000);
     EXPECT_LT(stb::guided_filter(p, p, 2, 1e-3f).row(2)[5], 5000);
 }
+
+UTEST(libstb_wide_tests, test_unsharp_mask_of_a_32_bit_image_keeps_every_value) {
+    // a flat picture is left as it is: through float the level 4e9 + 1 would be lost on the way in and out
+    stb::mat<std::uint32_t> flat(9, 7, 1);
+    for (int y = 0; y < 7; ++y)
+        for (int x = 0; x < 9; ++x) flat.row(y)[x] = 4000000001u;
+    EXPECT_EQ(stb::unsharp_mask(flat, 1.2f, 1.5f).row(3)[4], 4000000001u);
+    // an edge is sharpened (overshoot is clamped to the range) and a 16-bit picture agrees with the 8-bit one to a level
+    stb::mat<std::uint32_t> edge(12, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 12; ++x) edge.row(y)[x] = x < 6 ? 1000000000u : 3000000000u;
+    const stb::mat<std::uint32_t> sharp = stb::unsharp_mask(edge, 1.0f, 2.0f);
+    EXPECT_LT(sharp.row(2)[5], 1000000000u);  // the dark side gets darker next to the edge
+    EXPECT_GT(sharp.row(2)[6], 3000000000u);  // and the bright side brighter
+    const mat8u src = make_picture(31, 23, 3);
+    EXPECT_LE(largest_difference(stb::unsharp_mask(src, 1.5f, 1.0f, 0.02f), narrow(stb::unsharp_mask(widen<std::uint16_t>(src), 1.5f, 1.0f, 0.02f))), 1);
+    // the alpha channel keeps its value
+    stb::mat<std::uint16_t> rgba(6, 4, 4);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 6; ++x)
+            for (int k = 0; k < 4; ++k) rgba.row(y)[x * 4 + k] = std::uint16_t(k == 3 ? 12345 : 1000 * (x + 1));
+    EXPECT_EQ(stb::unsharp_mask(rgba, 1.0f, 3.0f).row(2)[3 * 4 + 3], 12345);
+    ASSERT_THROWS(stb::unsharp_mask(flat, 0.0f), std::invalid_argument);
+}
+
+UTEST(libstb_wide_tests, test_unsharp_mask_and_pixelize_take_a_double_image) {
+    stb::mat<double> d(8, 6, 1);
+    for (int y = 0; y < 6; ++y)
+        for (int x = 0; x < 8; ++x) d.row(y)[x] = 0.5 + 1e-13 * double(x);
+    // a flat enough picture: nothing is sharpened beyond the clamp, and the values stay in [0, 1]
+    const stb::mat<double> out = stb::unsharp_mask(d, 1.0f, 1.0f);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        EXPECT_GE(out.data()[i], 0.0);
+        EXPECT_LE(out.data()[i], 1.0);
+    }
+    // pixelize is the mean of each block, to the last digit of a double
+    stb::mat<double> m(4, 2, 1);
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 4; ++x) m.row(y)[x] = 0.1 + 1e-14 * double(x + 4 * y);
+    const stb::mat<double> p = stb::pixelize(m, 2, 2);
+    EXPECT_NEAR(p.row(0)[0], 0.1 + 1e-14 * (0 + 1 + 4 + 5) / 4.0, 1e-17);
+    EXPECT_EQ(p.row(1)[1], p.row(0)[0]);  // a block is one value
+}
+
+UTEST(libstb_wide_tests, test_pixelize_of_a_32_bit_image_does_not_overflow_with_an_alpha_channel) {
+    // a block of 4 RGBA pixels, colour 4294967290 and alpha 4294967295: the alpha-weighted sum of a colour is 4 * 4294967290 * 4294967295 =
+    // 7.4e19, more than a uint64 holds (1.8e19), so the sums of a 32-bit type are made in double
+    stb::mat<std::uint32_t> m(2, 2, 4);
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            std::uint32_t* px = m.row(y) + x * 4;
+            px[0] = 4294967290u;
+            px[1] = 4294967290u;
+            px[2] = 4294967290u;
+            px[3] = 4294967295u;
+        }
+    const stb::mat<std::uint32_t> p = stb::pixelize(m, 2, 2);
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            EXPECT_EQ(p.row(y)[x * 4 + 0], 4294967290u);
+            EXPECT_EQ(p.row(y)[x * 4 + 3], 4294967295u);
+        }
+    // 16 bits stays exact in integers: the mean of 1, 2 is 1.5, which rounds up to 2
+    stb::mat<std::uint16_t> h(2, 1, 1);
+    h.row(0)[0] = 1;
+    h.row(0)[1] = 2;
+    EXPECT_EQ(stb::pixelize(h, 2, 1).row(0)[0], 2);
+    stb::mat<std::uint32_t> half(2, 1, 1);
+    half.row(0)[0] = 1;
+    half.row(0)[1] = 2;
+    EXPECT_EQ(stb::pixelize(half, 2, 1).row(0)[0], 2u);  // the same half-goes-up rule for 32 bits
+}

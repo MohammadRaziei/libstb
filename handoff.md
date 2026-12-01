@@ -1,6 +1,28 @@
 # handoff.md: libstb (از اینجا شروع کن)
 
-تاریخ: 2026-11-17. این بخش خلاصه‌ی خودکفا برای چت بعدی است؛ زیرش جزئیات هر دور (جدیدترین اول) و تاریخچه‌ی قدیمی‌تر است.
+تاریخ: 2026-12-01. این بخش خلاصه‌ی خودکفا برای چت بعدی است؛ زیرش جزئیات هر دور (جدیدترین اول) و تاریخچه‌ی قدیمی‌تر است.
+
+## ۰هـ. آخرین کار: انواع پیکسل یکسان، `traits.hpp`، فیلترهای generic، reductions (2026-11-29 تا 12-01)
+
+وضعیت: `v0.11.1` ریلیز شد (CHANGELOG: `[0.11.1]` و `[0.11.0]` جدا شدند). بعدش تا commit `b459141` همه‌چیز روی origin است؛ فقط patch آخر (unsharp و pixelize generic) هنوز اعمال نشده. تست: C++ 814، Python 2202، 0 warning.
+
+**قاعده‌ی طراحی کاربر (تازه):** همه‌ی `uint` ها (8، 16، 32 بیت) یک خانواده‌اند (سطح = `level / max`، 0 تا 1 مثل float)؛ الگوریتم‌ها template روی نوع‌اند و کرنل‌های SIMD فقط instantiation یا specialization کد generic هستند (پهنای ثبات از `sizeof`)؛ همه‌ی trait ها در `stb/traits.hpp`؛ هرجا شکل اصولی لازم داشت API قدیمی شکسته می‌شود (بدون alias).
+
+**ساخته شد:**
+- `stb/traits.hpp` (فقط به std وابسته): `is_mat_v`، `mat_value_t`، `is_unsigned_pixel_v` (حداکثر `double`-دقیق، یعنی تا 32 بیت)، `is_tabled_pixel_v` (حداکثر 16 بیت) و `is_continuous_pixel_v`، `is_float_pixel_v`، `is_pixel_v`، `compute_t<T>` (`float` برای 8 و 16 بیت و float، `double` برای 32 بیت و double)، `is_pixel_mat_v`، `if_pixel_mat_t`، `if_pixel_mat_mutable_t`، `if_pixel_mat_rvalue_t`.
+- `src/image/math_kernels.hpp`: کرنل‌های ردیف (`to_compute_row`، `from_compute_row`، `fir_h_row`، `fir_v_row`، `add_row`، `magnitude_row`) template روی نوع؛ backend ها (baseline، AVX2، scalar) فقط instantiate آن‌ها با ماکرو `STB_MATH_BACKEND` هستند؛ `row_math<F>()` و `convert_math<T, F>()` جای جدول float-محور قدیمی.
+- فیلترها یک بار برای `uint8_t`، `uint16_t`، `uint32_t`، `float` و `double`: `convolve`، `gaussian_blur`، `box_blur`، `sobel`، `scharr`، `bilateral_filter`، `guided_filter`، `unsharp_mask`، `pixelize` (function template در `filter.hpp`، exported ها `detail::*_mat<T>`؛ `detail::filter_out_t<T>` یعنی `image8u` برای 8 بیت). `median_filter` روی خود مقدارها (`nth_element`، دقیق تا 32 بیت). `u8` و `float` بیت‌به‌بیت مثل قبل ماندند.
+- `tone`: مسیر صحیح یک کد برای `u8` و `u16` (جدول `levels = max + 1`)، `u32` از مسیر پیوسته‌ی float؛ `clahe` روی همه‌ی نوع‌ها 256 bin (درون‌یابی بالای 8 بیت)؛ `histogram(src, bins)` یک template برای همه (پیش‌فرض یک bin برای هر سطح، حداکثر 65536). `gamma_lut` و `levels_lut` template با پیش‌فرض `uint8_t`.
+- `mat<T>`: `sum`، `mean`، `min`، `max`، `abs_sum`، `abs_max`، `norm_sq`، نرم‌های ماتریسی هر کانال (`norm1`، `norm_inf`، `norm_fro`، `norm2`، `norm_nuc`، `singular_values`)، `equal`، `allclose`، `diff_inf` (`src/image/reduce.cpp`؛ در Python روی `Image`)؛ مثال‌ها به‌جای `std::accumulate` و `std::equal` از آن‌ها استفاده می‌کنند.
+
+**باز (به ترتیب پیشنهادی):**
+1. ماژول‌های `morphology`، `threshold` (`otsu_threshold`)، `warp`، `colorspace`، `metrics` و مسیر float در `tone` را مثل فیلترها template کنیم (`compute_t`)؛ بعدش `traits::is_native_pixel_v`، `is_emulated_pixel_v` و `detail::via_float` حذف شوند (`median_filter` و این ماژول‌ها هنوز از آن‌ها استفاده می‌کنند).
+2. Python: kind های `uint16`، `uint32` و `double` در `def_dispatch` (اول API را برای تأیید شرح بده)؛ تصمیم `(Image, آرایه‌ی uint8)`؛ `polybind vendor --check cmake` در CI.
+3. بنچمارک: مسیر `u16` و `u32` دیگر کپی float نمی‌سازد ولی SIMD ندارد؛ `singular_values` و `norm_nuc` (Jacobi) برای تصویر بزرگ گران‌اند. هیچ‌کدام اندازه‌گیری نشده.
+
+**دام‌ها:** ساخت کامل با CMake حدود 8 دقیقه است؛ در پس‌زمینه با `setsid nohup` اجرا کن و هر دستور را زیر 300 ثانیه نگه دار. `pkill -f` اگر الگو در خود دستور باشد شل خودت را می‌کشد (از `[p]attern` استفاده کن). قبل از ساخت patch حتماً `git stash; git pull --ff-only; git stash pop` (اگر origin جلو رفته باشد diff تغییرات او را برمی‌گرداند)، با `git diff --cached --binary origin/HEAD` و تأیید TREE_OK روی clone تازه. mutation را با اسکریپت پس‌زمینه بزن، exit code را بخوان (فقط خط‌های `FAILED` کافی نیست؛ crash هم «گرفته شده» است) و هر mutation را جدا اجرا کن (دو ساخت همزمان روی یک build dir خراب می‌کند).
+
+---
 
 ## ۰د. آخرین کار: روال docs مثل httpp (2026-11-28)
 
