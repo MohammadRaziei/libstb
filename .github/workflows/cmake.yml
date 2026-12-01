@@ -134,10 +134,14 @@ jobs:
     - name: Install torch (CPU)
       run: pip install torch --index-url https://download.pytorch.org/whl/cpu
 
+    # apt installs the dependencies of lcov; the release below replaces it. The apt lcov (2.3.x)
+    # rejects the function records coverage.py writes for functions that start with a
+    # docstring (genhtml: "unexpected category UNK"); lcov 2.4 and later accept them.
     - name: Install coverage tools
       run: |
-        sudo apt-get update
-        sudo apt-get install -y lcov
+        git clone --depth 1 --branch v2.6 https://github.com/linux-test-project/lcov.git "$RUNNER_TEMP/lcov"
+        sudo make -C "$RUNNER_TEMP/lcov" LCOV_NO_DOC=1 LCOV_NO_XS=1 install
+        lcov --version
 
     - name: Configure CMake
       run: |
