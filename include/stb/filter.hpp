@@ -46,7 +46,7 @@ template <class T>
 using filter_out_t = std::conditional_t<std::is_same_v<T, std::uint8_t>, image8u, mat<T>>;
 // The element types the in-place filters are built for: every pixel type.
 template <class T>
-using filter_inplace_t = std::enable_if_t<traits::is_pixel_v<T>, void>;
+using filter_inplace_t = traits::if_pixel_value_t<T>;
 
 // The filters below, written once for the pixel type T: the arithmetic is done in traits::compute_t<T> (float for 8 and 16 bits and
 // for float, double for 32 bits and for double), a level of an unsigned type is read as level / max, and the result is written back

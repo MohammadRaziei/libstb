@@ -3,8 +3,9 @@
 // Morphology: erosion and dilation of a picture by a structuring element, and what is built from the two. A
 // structuring element is a mat8u of one channel whose non-zero values are its members, with odd width and height; the
 // middle one is the anchor (structuring_element() makes the usual shapes). The windows are laid over each value as they
-// are (the element is not flipped, which makes no difference for the symmetric shapes). The functions work on 8-bit data
-// (mat8u, so image8u too) and on floats (mat32f), with any number of channels, each channel on its own, and `edge` says
+// are (the element is not flipped, which makes no difference for the symmetric shapes). The functions work on every pixel type
+// (8, 16 and 32 bits, float and double: any mat of them, image8u too), on the values themselves (a minimum, a maximum and a
+// difference are exact for every type), with any number of channels, each channel on its own, and `edge` says
 // what lies outside the picture (the default, clamp, makes the border neither eat nor grow: with edge_mode::zero an
 // erosion eats the picture from its borders). A NaN in a float picture gives no promise about the windows it touches.
 //
@@ -19,7 +20,7 @@
 // A full rectangle costs (width + height) comparisons per value, any other element one per member. The differences are
 // never below 0 (a value that would fall below is 0). Every function exists in three forms, with the rules of the tone
 // functions (tone.hpp): a new image, an rvalue that is changed in its own memory (a temporary copy is used while it
-// works), and *_inplace, a template that libstb has built for std::uint8_t and for float. Each throws invalid_argument
+// works), and *_inplace, a template that libstb has built for every pixel type. Each throws invalid_argument
 // for an element that is not odd-sized, has more than one channel or has no member.
 
 #include <type_traits>
@@ -41,79 +42,59 @@ enum class morph_shape {
 // invalid_argument. Its members are 255 and the rest 0.
 STB_API mat8u structuring_element(morph_shape shape, int width, int height = 0);
 
-// The work of the five operations that are not made of others, for std::uint8_t and float: call the functions below.
+// The work of the five operations that are not made of others, for every pixel type: call the functions below.
 namespace detail {
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> erode_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void erode_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { erode_inplace_mat<float>(f, se, edge); });
-}
+STB_API traits::if_pixel_value_t<T> erode_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> dilate_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void dilate_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { dilate_inplace_mat<float>(f, se, edge); });
-}
+STB_API traits::if_pixel_value_t<T> dilate_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> morph_gradient_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void morph_gradient_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { morph_gradient_inplace_mat<float>(f, se, edge); });
-}
+STB_API traits::if_pixel_value_t<T> morph_gradient_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> top_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void top_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { top_hat_inplace_mat<float>(f, se, edge); });
-}
+STB_API traits::if_pixel_value_t<T> top_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
 template <class T>
-STB_API traits::if_image_t<mat<T>, void> black_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-void black_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge) {
-    via_float_inplace(img, [&](mat32f& f) { black_hat_inplace_mat<float>(f, se, edge); });
-}
+STB_API traits::if_pixel_value_t<T> black_hat_inplace_mat(mat<T>& img, const mat8u& se, edge_mode edge);
 }  // namespace detail
 
 template <class M>
-traits::if_pixel_mutable_t<M> erode_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> erode_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     detail::erode_inplace_mat<traits::mat_value_t<M>>(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> dilate_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> dilate_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     detail::dilate_inplace_mat<traits::mat_value_t<M>>(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> morph_gradient_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> morph_gradient_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     detail::morph_gradient_inplace_mat<traits::mat_value_t<M>>(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> top_hat_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> top_hat_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     detail::top_hat_inplace_mat<traits::mat_value_t<M>>(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> black_hat_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> black_hat_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     detail::black_hat_inplace_mat<traits::mat_value_t<M>>(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> morph_open_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> morph_open_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     erode_inplace(img, se, edge);
     dilate_inplace(img, se, edge);
     return img;
 }
 
 template <class M>
-traits::if_pixel_mutable_t<M> morph_close_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
+traits::if_pixel_mat_mutable_t<M> morph_close_inplace(M& img, const mat8u& se, edge_mode edge = edge_mode::clamp) {
     dilate_inplace(img, se, edge);
     erode_inplace(img, se, edge);
     return img;
@@ -122,12 +103,12 @@ traits::if_pixel_mutable_t<M> morph_close_inplace(M& img, const mat8u& se, edge_
 // The rvalue and copy forms of each operation, the same for all seven.
 #define STB_MORPH_FORMS(name)                                                                  \
     template <class M>                                                                         \
-    traits::if_pixel_rvalue_t<M> name(M&& img, const mat8u& se, edge_mode edge = edge_mode::clamp) { \
+    traits::if_pixel_mat_rvalue_t<M> name(M&& img, const mat8u& se, edge_mode edge = edge_mode::clamp) { \
         name##_inplace(img, se, edge);                                                         \
         return std::move(img);                                                                 \
     }                                                                                          \
     template <class M>                                                                         \
-    traits::if_pixel_t<M> name(const M& src, const mat8u& se, edge_mode edge = edge_mode::clamp) {   \
+    traits::if_pixel_mat_t<M> name(const M& src, const mat8u& se, edge_mode edge = edge_mode::clamp) {   \
         return name(src.copy(), se, edge);                                                     \
     }
 STB_MORPH_FORMS(erode)

@@ -141,6 +141,9 @@ template <class M>
 inline constexpr bool is_pixel_mat_v = detail_pixel_mat::impl<M>::value;
 template <class M, class R = M>
 using if_pixel_mat_t = std::enable_if_t<is_pixel_mat_v<M>, R>;
+// For an exported function template on the element type alone (detail::*_mat<T>, built for every pixel type): R when T is a pixel type.
+template <class T, class R = void>
+using if_pixel_value_t = std::enable_if_t<is_pixel_v<T>, R>;
 // The forms of an in-place function (see tone.hpp): the one that changes an lvalue, the one that takes an rvalue and gives it back.
 template <class M>
 using if_pixel_mat_mutable_t = std::enable_if_t<is_pixel_mat_v<M> && !std::is_const_v<M>, M&>;

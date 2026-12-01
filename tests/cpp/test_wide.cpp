@@ -554,3 +554,39 @@ UTEST(libstb_wide_tests, test_pixelize_of_a_32_bit_image_does_not_overflow_with_
     half.row(0)[1] = 2;
     EXPECT_EQ(stb::pixelize(half, 2, 1).row(0)[0], 2u);  // the same half-goes-up rule for 32 bits
 }
+
+UTEST(libstb_wide_tests, test_morphology_of_a_32_bit_image_is_exact_where_a_float_could_not_tell_the_values_apart) {
+    // 4e9 + 0..24: a float (24 bits of mantissa) merges neighbours; a minimum and a maximum on the values themselves do not
+    stb::mat<std::uint32_t> m(5, 5, 1);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) m.row(y)[x] = 4000000000u + std::uint32_t(x + 5 * y);
+    const stb::mat8u se = stb::structuring_element(stb::morph_shape::rect, 3);
+    const stb::mat<std::uint32_t> er = stb::erode(m, se), di = stb::dilate(m, se);
+    EXPECT_EQ(er.row(2)[2], 4000000000u + 6u);   // the smallest of the 3 x 3 window around (2, 2): (1, 1) = 1 + 5
+    EXPECT_EQ(di.row(2)[2], 4000000000u + 18u);  // the largest: (3, 3) = 3 + 15
+    // the gradient is their difference, exact too (12 where a float would give 0 or 16)
+    EXPECT_EQ(stb::morph_gradient(m, se).row(2)[2], 12u);
+    // top hat and black hat of a flat picture are 0; unsigned differences never wrap
+    stb::mat<std::uint32_t> flat(6, 6, 1);
+    for (int y = 0; y < 6; ++y)
+        for (int x = 0; x < 6; ++x) flat.row(y)[x] = 4294967295u;
+    EXPECT_EQ(stb::top_hat(flat, se).row(3)[3], 0u);
+    EXPECT_EQ(stb::black_hat(flat, se).row(3)[3], 0u);
+    EXPECT_EQ(stb::erode(flat, se).row(3)[3], 4294967295u);
+}
+
+UTEST(libstb_wide_tests, test_morphology_of_a_16_bit_and_a_double_image) {
+    // a 16-bit picture gives the 8-bit answer, level for level (the operations are comparisons: nothing is rounded)
+    const mat8u src = make_picture(27, 21, 3);
+    const stb::mat8u se = stb::structuring_element(stb::morph_shape::ellipse, 5);
+    EXPECT_EQ(largest_difference(stb::morph_open(src, se), narrow(stb::morph_open(widen<std::uint16_t>(src), se))), 0);
+    EXPECT_EQ(largest_difference(stb::morph_gradient(src, se), narrow(stb::morph_gradient(widen<std::uint16_t>(src), se))), 0);
+    EXPECT_EQ(largest_difference(stb::top_hat(src, se), narrow(stb::top_hat(widen<std::uint16_t>(src), se))), 0);
+    // doubles: an erosion is a minimum, to the last digit
+    stb::mat<double> d(5, 1, 1);
+    const double v[5] = {0.5, 0.5 + 1e-15, 0.5 - 1e-15, 0.7, 0.9};
+    for (int x = 0; x < 5; ++x) d.row(0)[x] = v[x];
+    const stb::mat<double> er = stb::erode(d, stb::structuring_element(stb::morph_shape::rect, 3, 1));
+    EXPECT_EQ(er.row(0)[1], 0.5 - 1e-15);  // the window of x = 1 is 0.5, 0.5 + 1e-15, 0.5 - 1e-15
+    EXPECT_EQ(er.row(0)[3], 0.5 - 1e-15);  // the window of x = 3 is 0.5 - 1e-15, 0.7, 0.9
+}
