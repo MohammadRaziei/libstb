@@ -1,8 +1,9 @@
 """The reductions, matrix norms and comparisons of an Image, checked against numpy (numpy.linalg.norm and svd for each channel)."""
-import numpy as np
 import pytest
 
 import libstb as stb
+
+np = pytest.importorskip("numpy")  # the tests below need numpy: without it this module is skipped
 
 
 def make(shape, seed=1, high=256):

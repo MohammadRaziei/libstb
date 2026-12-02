@@ -139,6 +139,8 @@ jobs:
     # docstring (genhtml: "unexpected category UNK"); lcov 2.4 and later accept them.
     - name: Install coverage tools
       run: |
+        sudo apt-get update
+        sudo apt-get install -y lcov
         git clone --depth 1 --branch v2.6 https://github.com/linux-test-project/lcov.git "$RUNNER_TEMP/lcov"
         sudo make -C "$RUNNER_TEMP/lcov" LCOV_NO_DOC=1 LCOV_NO_XS=1 install
         lcov --version

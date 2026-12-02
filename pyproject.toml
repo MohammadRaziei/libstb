@@ -31,7 +31,7 @@ libstb = "libstb.__main__:main"
 [project.optional-dependencies]
 numpy = ["numpy"]
 pillow = ["pillow"]
-test = ["pytest", "uharfbuzz", "numpy; sys_platform != 'win32' or platform_machine != 'ARM64' or python_version >= '3.11'", "pillow", "pytest-memray; sys_platform != 'win32' and (platform_machine == 'x86_64' or platform_machine == 'arm64')"]
+test = ["pytest", "uharfbuzz; sys_platform != 'win32' or platform_machine != 'ARM64'", "numpy; sys_platform != 'win32' or platform_machine != 'ARM64' or python_version >= '3.11'", "pillow", "pytest-memray; sys_platform != 'win32' and (platform_machine == 'x86_64' or platform_machine == 'arm64')"]
 
 [project.urls]
 Homepage = "https://github.com/MohammadRaziei/libstb"
@@ -67,8 +67,9 @@ result = "{major}.{minor}.{patch}"
 [tool.cibuildwheel]
 test-command = "pytest {project}/tests/python"
 test-extras = ["test"]
-# numpy has no Windows arm64 wheel for 3.9 and 3.10, so the "test" extra leaves it out there (see
-# [project.optional-dependencies]); the test modules that need it skip themselves
+# numpy has no Windows arm64 wheel for 3.9 and 3.10, and uharfbuzz has none for any Python on Windows arm64
+# (pip would build it from source, about 5 minutes), so the "test" extra leaves them out there (see
+# [project.optional-dependencies]); the test modules that need them skip themselves
 # (pytest.importorskip) and the rest, such as test_no_numpy.py, still run on those wheels.
 
 # TEMPORARY: the musllinux wheels segfaulted in tests/python/test_blend.py (cp39, after the core became a
