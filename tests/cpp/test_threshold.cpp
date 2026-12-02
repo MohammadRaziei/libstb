@@ -181,6 +181,135 @@ UTEST(libstb_threshold_tests, test_adaptive_threshold_reads_floats_like_8_bits_a
     EXPECT_TRUE(stb::adaptive_threshold(image8u(), 3).empty());
 }
 
+// ------------------------------------------------------------------------------------------ every pixel type
+
+namespace {
+
+// the 8-bit picture as one of an unsigned type U: a level times max(U) / 255, so that 255 is the maximum of U
+template <class U>
+stb::mat<U> widened(const image8u& a) {
+    stb::mat<U> m(a.width(), a.height(), 1);
+    const U factor = U(std::numeric_limits<U>::max() / 255);
+    for (int y = 0; y < a.height(); ++y)
+        for (int x = 0; x < a.width(); ++x) m(x, y, 0) = U(U(a(x, y, 0)) * factor);
+    return m;
+}
+
+// otsu by the definition, in double, for a picture of 16 bits: the prefix sums of the histogram of every level
+int reference_otsu16(const stb::mat<std::uint16_t>& m) {
+    std::vector<double> hist(65536, 0.0);
+    for (std::uint16_t v : m) hist[v] += 1.0;
+    std::size_t lo = 65535, hi = 0;
+    for (std::size_t i = 0; i < hist.size(); ++i)
+        if (hist[i] > 0.0) {
+            lo = lo < i ? lo : i;
+            hi = i;
+        }
+    if (lo == hi) return int(lo);
+    double total = 0.0, total_sum = 0.0;
+    for (std::size_t i = lo; i <= hi; ++i) total += hist[i], total_sum += hist[i] * double(i);
+    double w1 = 0.0, s1 = 0.0, best_var = -1.0;
+    std::size_t best = lo;
+    for (std::size_t t = lo; t < hi; ++t) {
+        w1 += hist[t];
+        s1 += hist[t] * double(t);
+        const double w2 = total - w1;
+        if (w1 == 0.0 || w2 == 0.0) continue;
+        const double d = s1 / w1 - (total_sum - s1) / w2;
+        const double var = w1 * w2 * d * d;
+        if (var > best_var) {
+            best_var = var;
+            best = t;
+        }
+    }
+    return int(best);
+}
+
+}  // namespace
+
+UTEST(libstb_threshold_tests, test_threshold_compares_the_values_themselves_in_every_pixel_type) {
+    // a value equal to t is 0, one above it is 255; the 32-bit pair below differs by one level, which a float could not tell
+    const stb::mat<std::uint16_t> a16(4, 1, 1, std::vector<std::uint16_t>{0, 1000, 1001, 65535});
+    EXPECT_TRUE(row_of(stb::threshold(a16, std::uint16_t(1000))) == (std::vector<int>{0, 0, 255, 255}));
+    EXPECT_TRUE(row_of(stb::threshold(a16, std::uint16_t(1000), true)) == (std::vector<int>{255, 255, 0, 0}));
+    const stb::mat<std::uint32_t> a32(3, 1, 1, std::vector<std::uint32_t>{0u, 4294967294u, 4294967295u});
+    EXPECT_TRUE(row_of(stb::threshold(a32, 4294967294u)) == (std::vector<int>{0, 0, 255}));
+    const double above = std::nextafter(0.5, 1.0);  // the double just above 0.5
+    const stb::mat<double> ad(4, 1, 1, std::vector<double>{0.25, 0.5, above, std::numeric_limits<double>::quiet_NaN()});
+    EXPECT_TRUE(row_of(stb::threshold(ad, 0.5)) == (std::vector<int>{0, 0, 255, 0}));
+    EXPECT_TRUE(row_of(stb::threshold(ad, 0.5, true)) == (std::vector<int>{255, 255, 0, 255}));
+    ASSERT_THROWS(stb::threshold(stb::mat<std::uint16_t>(2, 2, 3), std::uint16_t(1)), std::invalid_argument);
+    EXPECT_TRUE(stb::threshold(stb::mat<double>(), 0.5).empty());
+}
+
+UTEST(libstb_threshold_tests, test_otsu_of_16_bits_has_one_bin_per_level_and_matches_the_definition) {
+    // the first of the best levels between two clusters wins, as for 8 bits
+    std::vector<std::uint16_t> v(20, std::uint16_t(50 * 257));
+    for (int i = 10; i < 20; ++i) v[std::size_t(i)] = std::uint16_t(200 * 257);
+    EXPECT_EQ(int(stb::otsu_threshold(stb::mat<std::uint16_t>(20, 1, 1, v))), 50 * 257);
+    EXPECT_EQ(int(stb::otsu_threshold(stb::mat<std::uint16_t>(3, 1, 1, std::vector<std::uint16_t>{7, 7, 7}))), 7);
+    EXPECT_EQ(int(stb::otsu_threshold(stb::mat<std::uint16_t>(1, 1, 1, std::vector<std::uint16_t>{65535}))), 65535);
+    for (std::uint32_t seed : {3u, 4u, 5u}) {
+        stb::mat<std::uint16_t> m(40, 30, 1);
+        std::uint32_t s = seed;
+        for (std::uint16_t& x : m) {
+            s = s * 1664525u + 1013904223u;
+            x = std::uint16_t(s >> 16);
+        }
+        EXPECT_EQ(int(stb::otsu_threshold(m)), reference_otsu16(m));
+    }
+    // a widened 8-bit picture has the same split, at the same level times 257
+    const image8u a = patterned8(40, 30, stb::pixel_format::gray, 6u);
+    EXPECT_EQ(int(stb::otsu_threshold(widened<std::uint16_t>(a))), int(stb::otsu_threshold(a)) * 257);
+}
+
+UTEST(libstb_threshold_tests, test_otsu_of_32_bits_and_doubles_uses_256_bins_between_the_smallest_and_the_largest_value) {
+    std::vector<std::uint32_t> v;
+    for (std::uint32_t i = 0; i < 50; ++i) v.push_back(1000000000u + 1000u * (i % 5));
+    for (std::uint32_t i = 0; i < 50; ++i) v.push_back(3000000000u + 1000u * (i % 5));
+    const std::uint32_t t32 = stb::otsu_threshold(stb::mat<std::uint32_t>(int(v.size()), 1, 1, v));
+    EXPECT_GT(t32, 1000004000u);
+    EXPECT_LT(t32, 3000000000u);
+    // all equal: that value, and the largest level stays the largest level
+    EXPECT_EQ(stb::otsu_threshold(stb::mat<std::uint32_t>(3, 1, 1, std::vector<std::uint32_t>{123456789u, 123456789u, 123456789u})), 123456789u);
+    EXPECT_EQ(stb::otsu_threshold(stb::mat<std::uint32_t>(2, 1, 1, std::vector<std::uint32_t>{4294967295u, 4294967295u})), 4294967295u);
+
+    std::vector<double> d;
+    for (int i = 0; i < 50; ++i) d.push_back(0.2 + 0.001 * double(i % 5));
+    for (int i = 0; i < 50; ++i) d.push_back(0.8 + 0.001 * double(i % 5));
+    d.push_back(std::numeric_limits<double>::infinity());
+    d.push_back(std::numeric_limits<double>::quiet_NaN());
+    const double td = stb::otsu_threshold(stb::mat<double>(int(d.size()), 1, 1, d));
+    EXPECT_GT(td, 0.2);
+    EXPECT_LT(td, 0.8);
+    // the same values as floats give the same split to the precision of a float
+    std::vector<float> f(d.begin(), d.end());
+    EXPECT_NEAR(double(stb::otsu_threshold(mat32f(int(f.size()), 1, 1, f))), td, 1e-6);
+    EXPECT_EQ(stb::otsu_threshold(stb::mat<double>(3, 1, 1, std::vector<double>{0.25, 0.25, 0.25})), 0.25);
+    ASSERT_THROWS(stb::otsu_threshold(stb::mat<double>(1, 1, 1, std::vector<double>{std::numeric_limits<double>::infinity()})), std::invalid_argument);
+    ASSERT_THROWS(stb::otsu_threshold(stb::mat<std::uint32_t>()), std::invalid_argument);
+    ASSERT_THROWS(stb::otsu_threshold(stb::mat<std::uint16_t>()), std::invalid_argument);
+}
+
+UTEST(libstb_threshold_tests, test_adaptive_threshold_finds_the_dark_line_in_every_pixel_type) {
+    const image8u page = uneven_page();
+    for (stb::adaptive_method method : {stb::adaptive_method::mean, stb::adaptive_method::gaussian}) {
+        // the offset is 10 levels of the type: 10 * 257 of 16 bits, 10 * 16843009 of 32 bits, 10 / 255 of a double
+        const mat8u m16 = stb::adaptive_threshold(widened<std::uint16_t>(page), 5, 10.0f * 257.0f, method, true);
+        const mat8u m32 = stb::adaptive_threshold(widened<std::uint32_t>(page), 5, 10.0f * 16843009.0f, method, true);
+        const mat8u md = stb::adaptive_threshold(stb::cast<double>(page), 5, 10.0f / 255.0f, method, true);
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 41; ++x) {
+                ASSERT_EQ(int(m16(x, y, 0)), x == 20 ? 255 : 0);
+                ASSERT_EQ(int(m32(x, y, 0)), x == 20 ? 255 : 0);
+                ASSERT_EQ(int(md(x, y, 0)), x == 20 ? 255 : 0);
+            }
+    }
+    // a flat picture is background for offset 0 in every type
+    for (std::uint8_t v : stb::adaptive_threshold(stb::mat<std::uint32_t>(30, 20, 1, std::vector<std::uint32_t>(600, 3000000000u)), 4)) ASSERT_EQ(int(v), 0);
+    for (std::uint8_t v : stb::adaptive_threshold(stb::mat<double>(30, 20, 1, std::vector<double>(600, 0.37)), 4)) ASSERT_EQ(int(v), 0);
+}
+
 UTEST(libstb_threshold_tests, test_the_result_does_not_depend_on_the_number_of_threads) {
     const image8u a = patterned8(600, 400, stb::pixel_format::gray, 11u);
     mat8u t1, a1;

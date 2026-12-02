@@ -10,6 +10,8 @@
 #include "stb/pixel_range.hpp"
 #include "stb/filter.hpp"
 #include "stb/parallel.hpp"
+#include "stb/tone.hpp"
+#include "stb/traits.hpp"
 
 namespace stb {
 namespace {
@@ -24,11 +26,16 @@ void need_one_channel(const mat<T>& src) {
     if (!src.empty() && src.channels() != 1) throw std::invalid_argument("expected a picture of one channel");
 }
 
-// The values as floats of the 0 to 1 range: an 8-bit picture is divided by 255, a float one is used as it is.
-const mat32f& as_unit(const mat32f& src, mat32f&) { return src; }
-const mat32f& as_unit(const mat8u& src, mat32f& scratch) {
-    scratch = cast<float>(src);
-    return scratch;
+// The values in the type the local level is computed in (compute_t) and in the 0 to 1 range: a float or double picture is
+// used as it is, an integer one is divided by the maximum of its type.
+template <class T>
+const mat<traits::compute_t<T>>& as_unit(const mat<T>& src, mat<traits::compute_t<T>>& scratch) {
+    if constexpr (std::is_same_v<T, traits::compute_t<T>>) {
+        return src;
+    } else {
+        scratch = cast<traits::compute_t<T>>(src);
+        return scratch;
+    }
 }
 
 // The between-class variance of every split of a histogram (counts[i] values at position pos(i), in order) and the
@@ -83,30 +90,30 @@ template <class T>
 T otsu_threshold_mat(const mat<T>& src) {
     need_one_channel(src);
     if (src.empty()) throw std::invalid_argument("the picture is empty");
-    if constexpr (!std::is_floating_point_v<T>) {  // an integer type: the histogram has one bin for every level
-        constexpr std::size_t levels = std::size_t(pixel_range<T>::max) + 1;
-        std::vector<double> hist(levels, 0.0);
-        std::size_t lo = levels - 1, hi = 0;
-        for (int y = 0; y < src.height(); ++y) {
-            const T* s = src.row(y);
-            for (int x = 0; x < src.width(); ++x) hist[s[x]] += 1.0;
-        }
+    if constexpr (traits::is_tabled_pixel_v<T>) {  // at most 16 bits: the histogram has one bin for every level
+        const mat32i hist = histogram_mat<T>(src, default_histogram_bins<T>());
+        const std::size_t levels = std::size_t(hist.width());
+        const std::int32_t* h = hist.data();
+        std::size_t lo = levels, hi = 0;  // the smallest and the largest level that occurs
         for (std::size_t i = 0; i < levels; ++i)
-            if (hist[i] > 0.0) {
-                if (lo == levels - 1 && i < lo) lo = i;
+            if (h[i] > 0) {
+                if (lo == levels) lo = i;
                 hi = i;
             }
         if (lo == hi) return T(lo);
-        const std::vector<double> counts(hist.begin() + std::ptrdiff_t(lo), hist.begin() + std::ptrdiff_t(hi) + 1);
+        std::vector<double> counts(hi - lo + 1);
+        for (std::size_t i = lo; i <= hi; ++i) counts[i - lo] = double(h[i]);
         return T(lo + best_split(counts, [&](std::size_t i) { return double(lo + i); }));
-    } else {
+    } else {  // 32 bits, float, double: 256 bins between the smallest and the largest value
         double lo = 0.0, hi = 0.0;
         bool any = false;
         for (int y = 0; y < src.height(); ++y) {
-            const float* s = src.row(y);
+            const T* s = src.row(y);
             for (int x = 0; x < src.width(); ++x) {
-                if (!std::isfinite(s[x])) continue;
                 const double v = double(s[x]);
+                if constexpr (std::is_floating_point_v<T>) {
+                    if (!std::isfinite(v)) continue;
+                }
                 if (!any) lo = hi = v;
                 any = true;
                 lo = v < lo ? v : lo;
@@ -114,20 +121,23 @@ T otsu_threshold_mat(const mat<T>& src) {
             }
         }
         if (!any) throw std::invalid_argument("the picture has no finite value");
-        if (lo == hi) return float(lo);
+        if (lo == hi) return pixel_range<T>::store(lo);
         constexpr std::size_t bins = 256;
         std::vector<double> counts(bins, 0.0);
         const double scale = double(bins) / (hi - lo);
         for (int y = 0; y < src.height(); ++y) {
-            const float* s = src.row(y);
+            const T* s = src.row(y);
             for (int x = 0; x < src.width(); ++x) {
-                if (!std::isfinite(s[x])) continue;
-                std::size_t i = std::size_t((double(s[x]) - lo) * scale);
+                const double v = double(s[x]);
+                if constexpr (std::is_floating_point_v<T>) {
+                    if (!std::isfinite(v)) continue;
+                }
+                std::size_t i = std::size_t((v - lo) * scale);
                 counts[i < bins ? i : bins - 1] += 1.0;
             }
         }
         const double width = (hi - lo) / double(bins);
-        return float(lo + (double(best_split(counts, [&](std::size_t i) { return lo + (double(i) + 0.5) * width; })) + 0.5) * width);
+        return pixel_range<T>::store(lo + (double(best_split(counts, [&](std::size_t i) { return lo + (double(i) + 0.5) * width; })) + 0.5) * width);
     }
 }
 
@@ -137,24 +147,25 @@ mat8u adaptive_threshold_mat(const mat<T>& src, int radius, float offset, adapti
     if (!std::isfinite(offset)) throw std::invalid_argument("offset must be a finite number");
     need_one_channel(src);
     if (src.empty()) return mat8u();
-    mat32f scratch;
-    const mat32f& f = as_unit(src, scratch);
+    using F = traits::compute_t<T>;  // float up to 16 bits and for float, double for 32 bits and double
+    mat<F> scratch;
+    const mat<F>& f = as_unit(src, scratch);
     // the offset is in levels for an integer type (a value is read as value / maximum) and in the unit range for floats
-    const float off = offset / float(pixel_range<T>::max);
-    mat32f local;
+    const F off = F(offset) / F(pixel_range<T>::max);
+    mat<F> local;
     if (method == adaptive_method::mean) {
         local = box_blur(f, radius, edge);
     } else {
         const mat32f g = gaussian_kernel(0.3f * float(radius) + 0.5f, radius);
         local = convolve(f, g, g, edge);
     }
-    constexpr float tolerance = 1e-5f;  // below this a value is equal to its neighbourhood (a flat area stays 0)
+    constexpr F tolerance = F(1e-5);  // below this a value is equal to its neighbourhood (a flat area stays 0)
     mat8u out(src.width(), src.height(), 1);
     const std::size_t w = std::size_t(src.width());
     parallel_for(std::size_t(src.height()), double(w) * compare_ns, [&](std::size_t b, std::size_t e) {
         for (std::size_t y = b; y < e; ++y) {
-            const float* v = f.row(int(y));
-            const float* l = local.row(int(y));
+            const F* v = f.row(int(y));
+            const F* l = local.row(int(y));
             std::uint8_t* d = out.row(int(y));
             for (std::size_t x = 0; x < w; ++x) d[x] = std::uint8_t(((v[x] > l[x] - off + tolerance) != invert) ? 255 : 0);
         }
@@ -162,12 +173,17 @@ mat8u adaptive_threshold_mat(const mat<T>& src, int radius, float offset, adapti
     return out;
 }
 
-template STB_API mat8u threshold_mat<std::uint8_t>(const mat<std::uint8_t>&, std::uint8_t, bool);
-template STB_API mat8u threshold_mat<float>(const mat<float>&, float, bool);
-template STB_API std::uint8_t otsu_threshold_mat<std::uint8_t>(const mat<std::uint8_t>&);
-template STB_API float otsu_threshold_mat<float>(const mat<float>&);
-template STB_API mat8u adaptive_threshold_mat<std::uint8_t>(const mat<std::uint8_t>&, int, float, adaptive_method, bool, edge_mode);
-template STB_API mat8u adaptive_threshold_mat<float>(const mat<float>&, int, float, adaptive_method, bool, edge_mode);
+#define STB_THRESHOLD_INSTANTIATE(T)                                                                                       \
+    template STB_API mat8u threshold_mat<T>(const mat<T>&, T, bool);                                                       \
+    template STB_API T otsu_threshold_mat<T>(const mat<T>&);                                                               \
+    template STB_API mat8u adaptive_threshold_mat<T>(const mat<T>&, int, float, adaptive_method, bool, edge_mode);
+
+STB_THRESHOLD_INSTANTIATE(std::uint8_t)
+STB_THRESHOLD_INSTANTIATE(std::uint16_t)
+STB_THRESHOLD_INSTANTIATE(std::uint32_t)
+STB_THRESHOLD_INSTANTIATE(float)
+STB_THRESHOLD_INSTANTIATE(double)
+#undef STB_THRESHOLD_INSTANTIATE
 
 }  // namespace detail
 }  // namespace stb
