@@ -1,6 +1,49 @@
 # handoff.md: libstb (از اینجا شروع کن)
 
-تاریخ: 2026-12-01. این بخش خلاصه‌ی خودکفا برای چت بعدی است؛ زیرش جزئیات هر دور (جدیدترین اول) و تاریخچه‌ی قدیمی‌تر است.
+تاریخ: 2026-12-04. بخش «۰و» (پایین) جدیدترین وضعیت است و خودکفا؛ زیرش جزئیات هر دور (جدیدترین اول) و تاریخچه‌ی قدیمی‌تر است. **کاربر کار را متوقف کرد: کد دیگری نوشته نشده، فقط همین فایل به‌روز شد.**
+
+## ۰و. آخرین کار: threshold و warp generic، رفع CI (2026-12-04، کار متوقف شد)
+
+**وضعیت دقیق:** `warp` هم تمام شد و روی origin است (commit `348142a`). `colorspace` فقط **خوانده شد** (`colorspace.hpp`) و هیچ خطی از آن عوض نشده. working tree بجز همین فایل تمیز است. origin تا `348142a` رفته و شامل morphology، threshold، warp و رفع‌های CI هست.
+
+**چیزهایی که این دور انجام شد (به ترتیب):**
+1. **CI coverage (lcov):** `coverage lcov` رکورد `FN:` تابعی که با docstring شروع می‌شود روی خط docstring می‌گذارد؛ آن خط statement نیست و `DA:` ندارد. `genhtml` از lcov 2.3.x با `unexpected category UNK` رد می‌کند (بازتولید شد: 2.3.2 خطا می‌دهد، 2.0 و 2.4 و 2.6 نه؛ نسخه‌ی lcov در CI را لاگ چاپ نمی‌کند و از رفتار حدس زده شد). **تصمیم کاربر:** اسکریپت اصلاح lcov و `--ignore-errors` نه ("در ctoon از این بازی‌ها نمی‌زدیم")؛ ابزار ارتقا یابد. در `.github/workflows/cmake.yml` اول `apt-get install lcov` (وابستگی‌های perl مثل `Capture::Tiny`، بدون آن lcov 2.6 اجرا نمی‌شود)، بعد `git clone --depth 1 --branch v2.6` و `make LCOV_NO_DOC=1 LCOV_NO_XS=1 install`. روی origin و کار می‌کند.
+2. `tests/python/test_reduce.py`: `np = pytest.importorskip("numpy")` مثل بقیه. `pyproject.toml`: `uharfbuzz` در extra تست روی Windows ARM64 حذف شد (برای آن پلتفرم در هیچ نسخه‌ی Python wheel ندارد و حدود 5 دقیقه از کد منبع ساخته می‌شد؛ مارکر `sys_platform != 'win32' or platform_machine != 'ARM64'`). روی origin.
+3. **morphology** generic (commit `616811e`، روی origin).
+4. **threshold** (`threshold`، `otsu_threshold`، `adaptive_threshold`) generic، commit `67099e5` روی origin: `detail::*_mat<T>` برای `uint8_t`، `uint16_t`، `uint32_t`، `float`، `double`؛ `threshold` مقدارها را مستقیم در نوع خودشان مقایسه می‌کند (32 بیت دیگر در float یکی نمی‌شود)؛ otsu تا 16 بیت (`is_tabled_pixel_v`) همان `histogram_mat` عمومی `tone.hpp` با یک دسته برای هر سطح، و برای 32 بیت، float و double 256 دسته بین کمینه و بیشینه در double (نتیجه‌ی 32 بیتی گرد می‌شود)؛ otsu تا 16 بیت برای بیش از 2^31 - 1 مقدار خطا می‌دهد؛ adaptive در `compute_t<T>`. `*_any` حذف شد.
+5. **warp** (`warp_affine`، `warp_perspective`) generic، روی origin (`348142a`): `detail::warp_core<T>` برای همان پنج نوع؛ `warp_run` نمونه‌ها را در `F = traits::compute_t<T>` ترکیب می‌کند (`cubic_weights<F>` و `store_value<T, F>` template)؛ 8 بیت، 16 بیت و float همان عملیات قبلی؛ `warp_any` حذف؛ هدر با `traits::if_pixel_mat_t<M>`. تست‌های جدید: `test_16_and_32_bits_and_doubles_match_the_sampler_in_doubles_for_every_edge_mode` و `test_a_32_bit_or_double_picture_is_mixed_in_double_so_no_value_is_lost` (نیم‌پیکسل روی 4294967290 و 4294967294 باید دقیقاً 4294967292 بدهد). mutation: `using F = float` فقط تست دقت را می‌شکند (گرفته شد). ورودی `CHANGELOG.md` (Unreleased، Added) هست.
+6. نتیجه‌ی تست: C++ **822 تست پاس، 0 warning** (CMake، `test_stb_cpp`). Python روی این sandbox اجرا نشد (bindingها ساخته نشدند)؛ تأییدش با CI است. هر دو ماژول فقط از API عمومی استفاده می‌کنند که حالا نوع‌های بیشتری می‌پذیرد.
+
+**قالب کار برای هر ماژول بعدی (همان که در threshold و warp استفاده شد):** هسته `template <class T> STB_API detail::*_mat<T>` در هدر و instantiation با یک ماکروی کوچک (`template STB_API ...`) برای پنج نوع در `.cpp`؛ محاسبه در `traits::compute_t<T>`؛ مسیر جدولی تا 16 بیت (`is_tabled_pixel_v`) و پیوسته برای 32 بیت، float، double؛ بسته‌های عمومی هدر با `traits::if_pixel_mat_t`؛ لایه‌های `*_any` و `via_float` حذف شود؛ نتیجه‌ی 8 بیت و float **بیت‌به‌بیت** مثل قبل بماند (تست‌های قدیمی بدون تغییر پاس شوند)؛ تست نوع‌های تازه با مقدارهای دست‌حساب (به‌خصوص 32 بیت نزدیک 4e9 و double که در float خراب می‌شد)؛ mutation (هر خرابی عمدی جدا و با exit code خوانده شود)؛ ورودی `CHANGELOG.md`؛ در پایان patch.
+
+**باز (به ترتیب):**
+1. **`colorspace`** (`include/stb/colorspace.hpp`، `src/image/colorspace.cpp` 205 خط، `tests/cpp/test_colorspace.cpp` 286 خط): الان `detail::convert_color_inplace_mat<T>` فقط برای `uint8_t` و `float` (با `traits::if_image_t`) ساخته می‌شود و بقیه از overload با `is_emulated_pixel_v` و `via_float_inplace` می‌گذرند. `.cpp` هنوز خوانده نشده. **سؤال طراحی که قبل از کد باید با کاربر روشن شود:** معنای hue برای 16 و 32 بیت. 8 بیت 256 گام برای دور کامل دارد (`round(turns*256) mod 256`) و رفت و برگشت HSV/HSL تا چند سطح خطا دارد؛ پیشنهاد: مسیر 8 بیت دست‌نخورده بماند، 16/32 بیت و double مثل float در `compute_t` حساب شوند (hue کسری از دور و wrap، ذخیره با گرد و clamp)؛ یا گام hue برابر `max + 1`. (قانون: قبل از هر API جدید اول شرح بده و منتظر تأیید بمان؛ اینجا امضا عوض نمی‌شود ولی معنا برای نوع‌های جدید تصمیم می‌خواهد.)
+2. **`metrics`** (`mae`، `mse`، `psnr`، `ssim`، `ssim_map`؛ SSIM در double و فقط پنجره‌های کاملاً داخل تصویر؛ جمع 8 بیت عدد صحیح دقیق است و خروجی نباید به تعداد thread بستگی داشته باشد).
+3. مسیر float در **`tone`**.
+4. بعد از همه‌ی ماژول‌ها: `traits::is_native_pixel_v`، `is_emulated_pixel_v` و `detail::via_float(_inplace)` حذف شوند (اول `grep` کن چه کسی هنوز استفاده می‌کند؛ `median_filter` و `colorspace` و `metrics` و `tone` را ببین).
+5. Python: kindهای `uint16`، `uint32`، `double` در `def_dispatch` (اول API را برای تأیید شرح بده)، تصمیم `(Image, آرایه‌ی uint8)`، و `polybind vendor --check cmake` در CI.
+6. **ctoon** همان خط‌لوله‌ی coverage و همان مشکل نهفته‌ی lcov را دارد (آزمایش شد: `native_cli.py` خودش هم با lcov 2.3.2 خطای UNK می‌دهد)؛ همان گام نصب lcov 2.6 را می‌خواهد. هنوز انجام نشده.
+7. بنچمارک: مسیر `u16` و `u32` کپی float نمی‌سازد ولی SIMD ندارد؛ `warp` و `threshold` اندازه‌گیری نشده‌اند.
+
+**دام‌های این دور:**
+- `cmake -S . -B build` در sandbox فایل `cmake/polybind/VENDORED` را عوض می‌کند: قبل از ساخت patch حتماً `git checkout cmake/polybind/VENDORED`.
+- `--filter` در utest فقط **یک** الگو می‌گیرد (علامت `:` برای چند الگو کار نمی‌کند): `./test_stb_cpp --filter='libstb_warp_tests.*'`.
+- پیام‌های `libgcov profiling error: checksum` از فایل‌های `.gcda` کهنه‌ی build محلی هستند و به CI ربطی ندارند.
+- ساخت: `nproc` این sandbox 1 است؛ با `setsid nohup bash -c '... > /tmp/log 2>&1; echo RC=$? >> /tmp/log'` در پس‌زمینه اجرا و با `sleep` (زیر 300 ثانیه) پیگیری کن. تغییر `warp.hpp` ساخت `test_stb_cpp` را در حدود 3 دقیقه با `-j2` تمام کرد.
+- نصب لازم در sandbox: `apt-get install -y cmake lcov` (cmake 3.28)، `pip install --break-system-packages nanobind pytest numpy coverage`. lcov 2.6 برای بازتولید از `https://github.com/linux-test-project/lcov` (تگ `v2.6`) با `make LCOV_NO_DOC=1 LCOV_NO_XS=1 install` نصب شد (در `/usr/local/bin` جلوتر از نسخه‌ی apt).
+- GitHub API از sandbox rate-limit می‌شود (403) و لاگ CI را فقط کاربر می‌چسباند.
+- کاربر patch را خودش اعمال و commit می‌کند (پیام‌هایی مثل `feat: enhance threshold and morphology support for all pixel types`)؛ patch را با `git diff origin/master` بساز (نه `git add -A`)، و پیش از آن `git fetch` بزن تا ببینی patch قبلی اعمال شده یا نه.
+
+**لینک‌های clone** (همه 200 بودند؛ داخل `/home/claude` clone کن، نه `/tmp`):
+- libstb: `git clone https://github.com/mohammadraziei/libstb /home/claude/libstb`
+- ctoon: `git clone https://github.com/mohammadraziei/ctoon /home/claude/ctoon`
+- httpp: `git clone https://github.com/mohammadraziei/httpp /home/claude/httpp`
+- polybind: `git clone https://github.com/mohammadraziei/polybind /home/claude/polybind` (در libstb در `cmake/polybind/` vendored است و فقط با `polybind vendor cmake` ساخته می‌شود؛ پوشه‌ی قدیمی را دستی پاک کن)
+- lcov (برای بازتولید خطای UNK): `git clone https://github.com/linux-test-project/lcov /home/claude/lcov-src` (تگ `v2.6`)
+
+**قاعده‌های کاربر (به‌روز):** پاسخ فارسی، کد و کامنت انگلیسی؛ **em dash ممنوع**؛ فقط CMake برای build و تست (نه g++ مستقیم)؛ warning از ریشه رفع شود (نه pragma، flag یا suppression) و CI باید بدون warning تمام شود؛ **در build و CI ترفند و اسکریپت جانبی نه، ابزار را ارتقا بده یا ریشه را درست کن**؛ قبل از پیاده‌سازی API جدید اول شرحش را بنویس و منتظر تأیید بمان؛ سازگاری عقب‌رو مهم نیست (فقط خودش استفاده می‌کند: نام قدیمی بدون alias حذف شود)؛ پیاده‌سازی اصولی و عمومی (`std::is_integral`، `numeric_limits<T>::max()`) نه عدد 8 بیتی سخت‌کد؛ کم‌حوصله و توکن محدود: کوتاه و سریع، خروجی بین دورها بده؛ بعد از **هر گام** patch هر ریپویی که تغییر کرد را بفرست.
+
+---
 
 ## ۰هـ. آخرین کار: انواع پیکسل یکسان، `traits.hpp`، فیلترهای generic، reductions (2026-11-29 تا 12-01)
 
