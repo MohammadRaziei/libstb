@@ -3,7 +3,9 @@
 // warp_affine and warp_perspective: a picture seen through a transform.
 //
 // Like the tone and morphology functions they are templates over the input type M and give back an M
-// (mat8u -> mat8u, image8u -> image8u, mat32f -> mat32f), for 1 to 4 channels; every channel is sampled on its own, alpha
+// (mat8u -> mat8u, image8u -> image8u, mat32f -> mat32f, and the same for every pixel type of traits.hpp: 16 and 32 bits,
+// double), for 1 to 4 channels; the taps are mixed in float up to 16 bits and for float, in double for 32 bits and for
+// double, and the result is rounded to the type; every channel is sampled on its own, alpha
 // included (use image8u::premultiplied() first for a picture whose colours must not leak out of transparent pixels).
 //
 // The transform takes a point of the SOURCE to the point of the result, in the canvas / SVG convention of stb::matrix: the
@@ -28,7 +30,7 @@ namespace stb {
 enum class interpolation_method : std::uint8_t {
     nearest,   // the pixel the point falls in
     bilinear,  // a mix of the 4 nearest pixels (the default)
-    bicubic,   // Catmull-Rom over 4 x 4 pixels, sharper; 8-bit results are clamped to 0..255, floats are not
+    bicubic,   // Catmull-Rom over 4 x 4 pixels, sharper; integer results are clamped to the range of the type, floats are not
 };
 
 // A projective transform of the plane, as a 3 x 3 matrix stored by rows:
@@ -55,20 +57,10 @@ struct STB_API homography {
 };
 
 namespace detail {
-// The one implementation, instantiated for std::uint8_t and float. out_width or out_height 0 means the size of `src`.
+// The one implementation, instantiated for std::uint8_t, std::uint16_t, std::uint32_t, float and double. out_width or
+// out_height 0 means the size of `src`.
 template <class T>
 STB_API mat<T> warp_core(const mat<T>& src, const homography& h, int out_width, int out_height, interpolation_method interpolation, edge_mode edge);
-}  // namespace detail
-
-namespace detail {
-// warp for any pixel input: a 16 or 32 bits image goes through float (the interpolation is done on values 0 to 1)
-template <class T>
-mat<T> warp_any(const mat<T>& src, const homography& h, int out_width, int out_height, interpolation_method interpolation, edge_mode edge) {
-    if constexpr (traits::is_emulated_pixel_v<T>)
-        return via_float(src, [&](const mat32f& f) { return warp_core<float>(f, h, out_width, out_height, interpolation, edge); });
-    else
-        return warp_core<T>(src, h, out_width, out_height, interpolation, edge);
-}
 }  // namespace detail
 
 // ---- warp_perspective: `h` takes a source point to a point of the result. out_width and out_height are the size of the result
@@ -78,14 +70,14 @@ mat<T> warp_any(const mat<T>& src, const homography& h, int out_width, int out_h
 // negative or too large size, or an interpolation that is not one of the enum; more than 4 channels throw too; an empty
 // picture gives an empty one. The result is the same bits on every number of threads.
 template <class M>
-traits::if_pixel_t<M> warp_perspective(const M& src, const homography& h, int out_width = 0, int out_height = 0,
+traits::if_pixel_mat_t<M> warp_perspective(const M& src, const homography& h, int out_width = 0, int out_height = 0,
                                        interpolation_method interpolation = interpolation_method::bilinear, edge_mode edge = edge_mode::zero) {
-    return M(detail::warp_any<traits::mat_value_t<M>>(src, h, out_width, out_height, interpolation, edge));
+    return M(detail::warp_core<traits::mat_value_t<M>>(src, h, out_width, out_height, interpolation, edge));
 }
 
 // ---- warp_affine: the same for a stb::matrix.
 template <class M>
-traits::if_pixel_t<M> warp_affine(const M& src, const matrix& m, int out_width = 0, int out_height = 0,
+traits::if_pixel_mat_t<M> warp_affine(const M& src, const matrix& m, int out_width = 0, int out_height = 0,
                                   interpolation_method interpolation = interpolation_method::bilinear, edge_mode edge = edge_mode::zero) {
     return warp_perspective(src, homography(m), out_width, out_height, interpolation, edge);
 }

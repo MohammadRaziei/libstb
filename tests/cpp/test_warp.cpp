@@ -264,6 +264,73 @@ UTEST(libstb_warp_tests, test_bad_arguments_throw_and_empty_pictures_stay_empty)
     ASSERT_TRUE(stb::warp_perspective(mat32f(), homography()).empty());
 }
 
+UTEST(libstb_warp_tests, test_16_and_32_bits_and_doubles_match_the_sampler_in_doubles_for_every_edge_mode) {
+    std::uint32_t seed = 4242u;
+    const auto next = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return seed;
+    };
+    stb::mat<std::uint16_t> a16(15, 11, 2);
+    for (std::uint16_t& v : a16) v = std::uint16_t(next() >> 16);
+    stb::mat<std::uint32_t> a32(15, 11, 2);
+    for (std::uint32_t& v : a32) v = next();
+    stb::mat<double> ad(15, 11, 2);
+    for (double& v : ad) v = double(next()) / 4294967295.0;
+    matrix m;
+    m.translate(-8, -6).rotate(0.4f).scale(1.3f, 0.9f).translate(9, 7);
+    const matrix inv = *m.inverse();
+    for (interpolation_method ip : all_interp)
+        for (edge_mode e : all_edges) {
+            const stb::mat<std::uint16_t> g16 = stb::warp_affine(a16, m, 18, 14, ip, e);
+            const stb::mat<std::uint32_t> g32 = stb::warp_affine(a32, m, 18, 14, ip, e);
+            const stb::mat<double> gd = stb::warp_affine(ad, m, 18, 14, ip, e);
+            for (int y = 0; y < 14; ++y)
+                for (int x = 0; x < 18; ++x)
+                    for (int k = 0; k < 2; ++k) {
+                        // the tolerance is the rounding and the float of the point of the sampler, in units of the range
+                        const double w16 = std::min(65535.0, std::max(0.0, brute_warp(a16, inv, x, y, k, ip, e)));
+                        ASSERT_TRUE(std::fabs(double(g16(x, y, k)) - w16) <= 65535.0 * 2e-5);
+                        const double w32 = std::min(4294967295.0, std::max(0.0, brute_warp(a32, inv, x, y, k, ip, e)));
+                        ASSERT_TRUE(std::fabs(double(g32(x, y, k)) - w32) <= 4294967295.0 * 2e-5);
+                        ASSERT_TRUE(std::fabs(gd(x, y, k) - brute_warp(ad, inv, x, y, k, ip, e)) <= 2e-5);
+                    }
+        }
+}
+
+UTEST(libstb_warp_tests, test_a_32_bit_or_double_picture_is_mixed_in_double_so_no_value_is_lost) {
+    // half a pixel to the right: the new pixel 1 is the mean of source pixels 0 and 1, and a float cannot hold 4294967290 or
+    // 4294967294 (it rounds both to 4294967296), so this is only right if the taps are mixed in double
+    const stb::mat<std::uint32_t> row(2, 1, 1, std::vector<std::uint32_t>{4294967290u, 4294967294u});
+    matrix half;
+    half.translate(0.5f, 0.0f);
+    const stb::mat<std::uint32_t> g = stb::warp_affine(row, half, 0, 0, interpolation_method::bilinear, edge_mode::clamp);
+    EXPECT_EQ(g(0, 0, 0), 4294967290u);
+    EXPECT_EQ(g(1, 0, 0), 4294967292u);
+    // the identity and a whole-pixel shift return the very values, for every kernel
+    const stb::mat<std::uint32_t> near_max(4, 1, 1, std::vector<std::uint32_t>{4294967291u, 4294967292u, 4294967293u, 4294967295u});
+    matrix one;
+    one.translate(1.0f, 0.0f);
+    for (interpolation_method ip : all_interp) {
+        const stb::mat<std::uint32_t> same = stb::warp_affine(near_max, matrix(), 0, 0, ip, edge_mode::zero);
+        const stb::mat<std::uint32_t> moved = stb::warp_affine(near_max, one, 0, 0, ip, edge_mode::zero);
+        for (int x = 0; x < 4; ++x) {
+            EXPECT_EQ(same(x, 0, 0), near_max(x, 0, 0));
+            EXPECT_EQ(moved(x, 0, 0), x == 0 ? 0u : near_max(x - 1, 0, 0));
+        }
+    }
+    // a double keeps what a float would lose: the mean of 1 and 1 + 2e-12 is 1 + 1e-12
+    const stb::mat<double> d(2, 1, 1, std::vector<double>{1.0, 1.0 + 2e-12});
+    const stb::mat<double> gd = stb::warp_affine(d, half, 0, 0, interpolation_method::bilinear, edge_mode::clamp);
+    EXPECT_TRUE(std::fabs(gd(1, 0, 0) - (1.0 + 1e-12)) < 1e-15);
+    // bicubic over a step overshoots, and an integer result is clamped to the range of its type instead of wrapping
+    const stb::mat<std::uint16_t> step(6, 1, 1, std::vector<std::uint16_t>{0, 0, 0, 65535, 65535, 65535});
+    const stb::mat<std::uint16_t> cubic = stb::warp_affine(step, half, 0, 0, interpolation_method::bicubic, edge_mode::clamp);
+    EXPECT_EQ(int(cubic(0, 0, 0)), 0);
+    EXPECT_EQ(int(cubic(5, 0, 0)), 65535);
+    ASSERT_THROWS(stb::warp_affine(stb::mat<std::uint32_t>(2, 2, 5), matrix()), std::invalid_argument);
+    EXPECT_TRUE(stb::warp_affine(stb::mat<double>(), matrix()).empty());
+}
+
 UTEST(libstb_warp_tests, test_the_result_is_the_same_on_any_number_of_threads) {
     const image8u src = patterned8(300, 200, stb::pixel_format::rgba);
     const mat32f srcf = patterned_f(150, 120, 3);

@@ -8,6 +8,7 @@
 #include <type_traits>
 
 #include "stb/pixel_range.hpp"
+#include "stb/traits.hpp"
 #include "plane.hpp"
 #include "stb/parallel.hpp"
 
@@ -73,17 +74,18 @@ homography from_m3(const m3& a) noexcept {
 
 // ------------------------------------------------------------------------------------------------ the kernels
 
-// The weights of the four Catmull-Rom taps at the offset t in [0, 1) from the second tap.
-inline void cubic_weights(float t, float w[4]) noexcept {
-    const float t2 = t * t, t3 = t2 * t;
-    w[0] = (-t3 + 2.0f * t2 - t) * 0.5f;
-    w[1] = (3.0f * t3 - 5.0f * t2 + 2.0f) * 0.5f;
-    w[2] = (-3.0f * t3 + 4.0f * t2 + t) * 0.5f;
-    w[3] = (t3 - t2) * 0.5f;
+// The weights of the four Catmull-Rom taps at the offset t in [0, 1) from the second tap, in the compute type F.
+template <class F>
+inline void cubic_weights(F t, F w[4]) noexcept {
+    const F t2 = t * t, t3 = t2 * t;
+    w[0] = (-t3 + F(2) * t2 - t) * F(0.5);
+    w[1] = (F(3) * t3 - F(5) * t2 + F(2)) * F(0.5);
+    w[2] = (-F(3) * t3 + F(4) * t2 + t) * F(0.5);
+    w[3] = (t3 - t2) * F(0.5);
 }
 
-template <class T>
-inline T store_value(float v) noexcept {
+template <class T, class F>
+inline T store_value(F v) noexcept {
     return pixel_range<T>::store(v);
 }
 
@@ -102,6 +104,8 @@ mat<T> warp_run(const mat<T>& src, const homography& h, int ow, int oh, interpol
     m3 inv;
     if (!invert(to_m3(h), inv)) throw std::invalid_argument("the transform cannot be inverted");
 
+    // The taps are mixed in the compute type: float up to 16 bits and for float, double for 32 bits and double.
+    using F = traits::compute_t<T>;
     const int w = src.width(), hh = src.height();
     mat<T> out(ow, oh, c);
 
@@ -138,31 +142,31 @@ mat<T> warp_run(const mat<T>& src, const homography& h, int ow, int oh, interpol
                 const double u = sx - 0.5, v = sy - 0.5;  // the point in units of pixel centres
                 const double fux = std::floor(u), fvy = std::floor(v);
                 const int x0 = int(fux), y0i = int(fvy);
-                const float fx = float(u - fux), fy = float(v - fvy);
+                const F fx = F(u - fux), fy = F(v - fvy);
                 if (interpolation == interpolation_method::bilinear) {
                     const T* p00 = at(x0, y0i);
                     const T* p10 = at(x0 + 1, y0i);
                     const T* p01 = at(x0, y0i + 1);
                     const T* p11 = at(x0 + 1, y0i + 1);
                     for (int k = 0; k < c; ++k) {
-                        const float a = p00 ? float(p00[k]) : 0.0f, b = p10 ? float(p10[k]) : 0.0f;
-                        const float cc = p01 ? float(p01[k]) : 0.0f, d = p11 ? float(p11[k]) : 0.0f;
-                        const float top = (1.0f - fx) * a + fx * b, bottom = (1.0f - fx) * cc + fx * d;
-                        o[k] = store_value<T>((1.0f - fy) * top + fy * bottom);
+                        const F a = p00 ? F(p00[k]) : F(0), b = p10 ? F(p10[k]) : F(0);
+                        const F cc = p01 ? F(p01[k]) : F(0), d = p11 ? F(p11[k]) : F(0);
+                        const F top = (F(1) - fx) * a + fx * b, bottom = (F(1) - fx) * cc + fx * d;
+                        o[k] = store_value<T>((F(1) - fy) * top + fy * bottom);
                     }
                     continue;
                 }
-                float wx[4], wy[4];
+                F wx[4], wy[4];
                 cubic_weights(fx, wx);
                 cubic_weights(fy, wy);
                 const T* p[4][4];
                 for (int j = 0; j < 4; ++j)
                     for (int i = 0; i < 4; ++i) p[j][i] = at(x0 - 1 + i, y0i - 1 + j);
                 for (int k = 0; k < c; ++k) {
-                    float acc = 0.0f;
+                    F acc = F(0);
                     for (int j = 0; j < 4; ++j) {
-                        float row = 0.0f;
-                        for (int i = 0; i < 4; ++i) row += wx[i] * (p[j][i] ? float(p[j][i][k]) : 0.0f);
+                        F row = F(0);
+                        for (int i = 0; i < 4; ++i) row += wx[i] * (p[j][i] ? F(p[j][i][k]) : F(0));
                         acc += wy[j] * row;
                     }
                     o[k] = store_value<T>(acc);
@@ -253,8 +257,15 @@ mat<T> warp_core(const mat<T>& src, const homography& h, int out_width, int out_
     return warp_run(src, h, out_width, out_height, interpolation, edge);
 }
 
-template STB_API mat<std::uint8_t> warp_core<std::uint8_t>(const mat<std::uint8_t>&, const homography&, int, int, interpolation_method, edge_mode);
-template STB_API mat<float> warp_core<float>(const mat<float>&, const homography&, int, int, interpolation_method, edge_mode);
+#define STB_WARP_INSTANTIATE(T) \
+    template STB_API mat<T> warp_core<T>(const mat<T>&, const homography&, int, int, interpolation_method, edge_mode);
+
+STB_WARP_INSTANTIATE(std::uint8_t)
+STB_WARP_INSTANTIATE(std::uint16_t)
+STB_WARP_INSTANTIATE(std::uint32_t)
+STB_WARP_INSTANTIATE(float)
+STB_WARP_INSTANTIATE(double)
+#undef STB_WARP_INSTANTIATE
 
 }  // namespace detail
 }  // namespace stb
