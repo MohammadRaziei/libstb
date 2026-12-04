@@ -284,3 +284,116 @@ UTEST(libstb_colorspace_tests, test_the_result_does_not_depend_on_the_number_of_
     EXPECT_TRUE(same_bytes(one, many));
     EXPECT_TRUE(same_bits(one_f, many_f));
 }
+
+// ------------------------------------------------------------------------ wide types (16 and 32 bits) and double
+// An unsigned level is level / max (the hue too: only 8 bits has its own 256 steps), double is computed in double.
+
+namespace {
+
+template <class T>
+stb::mat<T> one_pixel_of(T a, T b, T c) {
+    return stb::mat<T>(1, 1, 3, std::vector<T>{a, b, c});
+}
+
+template <class T>
+void check_primary_colours_in_hsv(int* utest_result) {
+    const double max = double(std::numeric_limits<T>::max());
+    const struct {
+        double r, g, b, h;
+    } cases[] = {{1, 0, 0, 0.0}, {1, 1, 0, 1.0 / 6.0}, {0, 1, 0, 1.0 / 3.0},
+                 {0, 1, 1, 0.5}, {0, 0, 1, 2.0 / 3.0}, {1, 0, 1, 5.0 / 6.0}};
+    for (const auto& c : cases) {
+        const stb::mat<T> hsv = stb::convert_color(one_pixel_of<T>(T(c.r * max), T(c.g * max), T(c.b * max)), color_space::rgb,
+                                                   color_space::hsv);
+        EXPECT_NEAR(double(hsv(0, 0, 0)), c.h * max, 1.0);
+        EXPECT_EQ(hsv(0, 0, 1), std::numeric_limits<T>::max());
+        EXPECT_EQ(hsv(0, 0, 2), std::numeric_limits<T>::max());
+    }
+}
+
+template <class T>
+void check_the_hue_wraps_at_the_top_level(int* utest_result) {
+    const T top = std::numeric_limits<T>::max();
+    for (T hue : {T(0), top}) {  // a turn is red again
+        const stb::mat<T> rgb = stb::convert_color(one_pixel_of<T>(hue, top, top), color_space::hsv, color_space::rgb);
+        EXPECT_EQ(rgb(0, 0, 0), top);
+        EXPECT_EQ(rgb(0, 0, 1), T(0));
+        EXPECT_EQ(rgb(0, 0, 2), T(0));
+    }
+}
+
+}  // namespace
+
+UTEST(libstb_colorspace_tests, test_16_bit_primary_colours_in_hsv_are_levels_of_65535) { check_primary_colours_in_hsv<std::uint16_t>(utest_result); }
+UTEST(libstb_colorspace_tests, test_32_bit_primary_colours_in_hsv_are_levels_of_the_maximum) { check_primary_colours_in_hsv<std::uint32_t>(utest_result); }
+UTEST(libstb_colorspace_tests, test_the_hue_of_a_16_bit_input_wraps_at_the_top_level) { check_the_hue_wraps_at_the_top_level<std::uint16_t>(utest_result); }
+UTEST(libstb_colorspace_tests, test_the_hue_of_a_32_bit_input_wraps_at_the_top_level) { check_the_hue_wraps_at_the_top_level<std::uint32_t>(utest_result); }
+
+UTEST(libstb_colorspace_tests, test_16_bit_conversions_follow_the_float_ones_within_one_level) {
+    const mat32f f = patterned_f(17, 13, 3, 93u);
+    stb::mat<std::uint16_t> w(f.width(), f.height(), 3);
+    mat32f same(f.width(), f.height(), 3);  // the float picture made of exactly the levels of w
+    for (std::size_t i = 0; i < f.size(); ++i) {
+        w.data()[i] = std::uint16_t(f.data()[i] * 65535.0f + 0.5f);
+        same.data()[i] = float(w.data()[i]) / 65535.0f;
+    }
+    for (color_space s : {color_space::hsv, color_space::hsl, color_space::ycbcr}) {
+        const stb::mat<std::uint16_t> got = stb::convert_color(w, color_space::rgb, s);
+        const mat32f want = stb::convert_color(same, color_space::rgb, s);
+        double d = 0;
+        for (std::size_t i = 0; i < got.size(); ++i) d = STB_MAX(d, std::fabs(double(got.data()[i]) - double(want.data()[i]) * 65535.0));
+        EXPECT_LE(d, 1.0);
+    }
+}
+
+UTEST(libstb_colorspace_tests, test_32_bit_levels_a_float_would_merge_stay_apart) {
+    // 4e9 is a multiple of 256 in float: these three levels would all be read as the same number through floats
+    const std::uint32_t a = 4000000001u, b = 4000000000u, c = 3999999999u;
+    const stb::mat<std::uint32_t> back = stb::convert_color(
+        stb::convert_color(one_pixel_of<std::uint32_t>(a, b, c), color_space::rgb, color_space::hsv), color_space::hsv, color_space::rgb);
+    EXPECT_LE(std::max(a, back(0, 0, 0)) - std::min(a, back(0, 0, 0)), 1u);
+    EXPECT_LE(std::max(b, back(0, 0, 1)) - std::min(b, back(0, 0, 1)), 1u);
+    EXPECT_LE(std::max(c, back(0, 0, 2)) - std::min(c, back(0, 0, 2)), 1u);
+    // the value of a gray is its level, exactly
+    for (std::uint32_t g : {a, b, c}) {
+        const stb::mat<std::uint32_t> hsv = stb::convert_color(one_pixel_of<std::uint32_t>(g, g, g), color_space::rgb, color_space::hsv);
+        EXPECT_EQ(hsv(0, 0, 0), 0u);
+        EXPECT_EQ(hsv(0, 0, 1), 0u);
+        EXPECT_EQ(hsv(0, 0, 2), g);
+    }
+}
+
+UTEST(libstb_colorspace_tests, test_the_alpha_of_a_wide_image_is_never_changed) {
+    const stb::mat<std::uint32_t> img(1, 1, 4, std::vector<std::uint32_t>{4000000001u, 1000u, 2000000000u, 123456789u});
+    EXPECT_EQ(stb::convert_color(img, color_space::rgb, color_space::hsl)(0, 0, 3), 123456789u);
+    const stb::mat<std::uint16_t> img16(1, 1, 4, std::vector<std::uint16_t>{60000, 1000, 20000, 12345});
+    EXPECT_EQ(stb::convert_color(img16, color_space::rgb, color_space::ycbcr)(0, 0, 3), std::uint16_t(12345));
+}
+
+UTEST(libstb_colorspace_tests, test_double_is_computed_in_double) {
+    // the same operations as the code, written out: in float this would be off by about 1e-8
+    const double r = 0.1, g = 0.2, b = 0.7;
+    const double d = b - r;
+    const stb::mat<double> hsv = stb::convert_color(one_pixel_of<double>(r, g, b), color_space::rgb, color_space::hsv);
+    EXPECT_NEAR(hsv(0, 0, 0), ((r - g) / d + 4.0) / 6.0, 1e-15);
+    EXPECT_NEAR(hsv(0, 0, 1), d / b, 1e-15);
+    EXPECT_EQ(hsv(0, 0, 2), b);
+}
+
+UTEST(libstb_colorspace_tests, test_double_round_trips_come_back_and_its_hue_wraps) {
+    stb::mat<double> m(9, 7, 3);
+    std::uint32_t s = 94u;
+    for (double& v : m) {
+        s = s * 1664525u + 1013904223u;
+        v = double((s >> 8) & 0xFFFFFFu) / 16777215.0;
+    }
+    for (color_space sp : {color_space::hsv, color_space::hsl, color_space::ycbcr}) {
+        const stb::mat<double> back = stb::convert_color(stb::convert_color(m, color_space::rgb, sp), sp, color_space::rgb);
+        EXPECT_LE(max_diff(m, back), 1e-12);
+    }
+    const stb::mat<double> red = stb::convert_color(one_pixel_of<double>(1.0, 1.0, 1.0), color_space::hsv, color_space::rgb);
+    EXPECT_NEAR(red(0, 0, 0), 1.0, 1e-15);
+    EXPECT_NEAR(red(0, 0, 1), 0.0, 1e-15);
+    const stb::mat<double> blue = stb::convert_color(one_pixel_of<double>(-1.0 / 3.0, 1.0, 1.0), color_space::hsv, color_space::rgb);
+    EXPECT_NEAR(blue(0, 0, 2), 1.0, 1e-12);
+}

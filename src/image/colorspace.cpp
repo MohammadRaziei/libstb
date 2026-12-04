@@ -8,6 +8,7 @@
 #include <type_traits>
 
 #include "stb/parallel.hpp"
+#include "stb/traits.hpp"
 
 namespace stb {
 namespace {
@@ -17,54 +18,63 @@ using utils::parallel_for;
 // A floor of what one core does (ns) per pixel, so that a doubtful case stays on one thread (stb/parallel.hpp).
 constexpr double pixel_ns = 4.0;
 
-inline float clamp01(float v) noexcept { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }  // NaN passes
-inline float minf(float a, float b) noexcept { return a < b ? a : b; }
-inline float maxf(float a, float b) noexcept { return a > b ? a : b; }
+template <class F>
+inline F clamp01(F v) noexcept { return v < F(0) ? F(0) : (v > F(1) ? F(1) : v); }  // NaN passes
+template <class F>
+inline F minf(F a, F b) noexcept { return a < b ? a : b; }
+template <class F>
+inline F maxf(F a, F b) noexcept { return a > b ? a : b; }
 
 // ------------------------------------------------------------------------------------------------ the maths
-// Every function turns three floats (in 0 to 1, the hue in turns) into three floats.
+// Every function turns three numbers of the working type F (traits::compute_t: float, or double for 32 bits and for
+// double; in 0 to 1, the hue in turns) into three of them.
 
-using conversion = void (*)(const float* in, float* out);
+template <class F>
+using conversion = void (*)(const F* in, F* out);
 
-void copy3(const float* in, float* out) noexcept {
+template <class F>
+void copy3(const F* in, F* out) noexcept {
     out[0] = in[0];
     out[1] = in[1];
     out[2] = in[2];
 }
 
 // The hue (in turns, [0, 1)) of a colour whose largest channel is mx and whose range (largest - smallest) is d > 0.
-inline float hue_of(float r, float g, float b, float mx, float d) noexcept {
-    float h;
+template <class F>
+inline F hue_of(F r, F g, F b, F mx, F d) noexcept {
+    F h;
     if (mx == r) {
         h = (g - b) / d;
-        if (h < 0.0f) h += 6.0f;
+        if (h < F(0)) h += F(6);
     } else if (mx == g) {
-        h = (b - r) / d + 2.0f;
+        h = (b - r) / d + F(2);
     } else {
-        h = (r - g) / d + 4.0f;
+        h = (r - g) / d + F(4);
     }
-    h /= 6.0f;
-    return h >= 1.0f ? 0.0f : h;
+    h /= F(6);
+    return h >= F(1) ? F(0) : h;
 }
 
 // hue, saturation, value from red, green, blue
-void rgb_to_hsv(const float* in, float* out) noexcept {
-    const float r = in[0], g = in[1], b = in[2];
-    const float mx = maxf(r, maxf(g, b)), mn = minf(r, minf(g, b));
-    const float d = mx - mn;
-    out[0] = d > 0.0f ? hue_of(r, g, b, mx, d) : 0.0f;
-    out[1] = mx > 0.0f ? d / mx : 0.0f;
+template <class F>
+void rgb_to_hsv(const F* in, F* out) noexcept {
+    const F r = in[0], g = in[1], b = in[2];
+    const F mx = maxf(r, maxf(g, b)), mn = minf(r, minf(g, b));
+    const F d = mx - mn;
+    out[0] = d > F(0) ? hue_of(r, g, b, mx, d) : F(0);
+    out[1] = mx > F(0) ? d / mx : F(0);
     out[2] = mx;
 }
 
-void hsv_to_rgb(const float* in, float* out) noexcept {
-    float h = in[0];
+template <class F>
+void hsv_to_rgb(const F* in, F* out) noexcept {
+    F h = in[0];
     h -= std::floor(h);  // the hue wraps
-    const float s = clamp01(in[1]), v = clamp01(in[2]);
-    const float h6 = h * 6.0f;
+    const F s = clamp01(in[1]), v = clamp01(in[2]);
+    const F h6 = h * F(6);
     const int sector = int(h6) % 6;  // h6 is in [0, 6]: 6 (a rounding of a hue just below 1) is red again
-    const float f = h6 - std::floor(h6);
-    const float p = v * (1.0f - s), q = v * (1.0f - s * f), t = v * (1.0f - s * (1.0f - f));
+    const F f = h6 - std::floor(h6);
+    const F p = v * (F(1) - s), q = v * (F(1) - s * f), t = v * (F(1) - s * (F(1) - f));
     switch (sector) {
         case 0: out[0] = v, out[1] = t, out[2] = p; break;
         case 1: out[0] = q, out[1] = v, out[2] = p; break;
@@ -76,78 +86,107 @@ void hsv_to_rgb(const float* in, float* out) noexcept {
 }
 
 // hue, saturation, lightness from red, green, blue
-void rgb_to_hsl(const float* in, float* out) noexcept {
-    const float r = in[0], g = in[1], b = in[2];
-    const float mx = maxf(r, maxf(g, b)), mn = minf(r, minf(g, b));
-    const float d = mx - mn;
-    const float l = (mx + mn) / 2.0f;
-    const float denom = 1.0f - std::fabs(2.0f * l - 1.0f);
-    out[0] = d > 0.0f ? hue_of(r, g, b, mx, d) : 0.0f;
-    out[1] = (d > 0.0f && denom > 0.0f) ? clamp01(d / denom) : 0.0f;
+template <class F>
+void rgb_to_hsl(const F* in, F* out) noexcept {
+    const F r = in[0], g = in[1], b = in[2];
+    const F mx = maxf(r, maxf(g, b)), mn = minf(r, minf(g, b));
+    const F d = mx - mn;
+    const F l = (mx + mn) / F(2);
+    const F denom = F(1) - std::fabs(F(2) * l - F(1));
+    out[0] = d > F(0) ? hue_of(r, g, b, mx, d) : F(0);
+    out[1] = (d > F(0) && denom > F(0)) ? clamp01(d / denom) : F(0);
     out[2] = l;
 }
 
-void hsl_to_rgb(const float* in, float* out) noexcept {
-    const float s = clamp01(in[1]), l = clamp01(in[2]);
-    const float v = l + s * minf(l, 1.0f - l);
-    const float hsv[3] = {in[0], v > 0.0f ? 2.0f * (1.0f - l / v) : 0.0f, v};
+template <class F>
+void hsl_to_rgb(const F* in, F* out) noexcept {
+    const F s = clamp01(in[1]), l = clamp01(in[2]);
+    const F v = l + s * minf(l, F(1) - l);
+    const F hsv[3] = {in[0], v > F(0) ? F(2) * (F(1) - l / v) : F(0), v};
     hsv_to_rgb(hsv, out);
 }
 
-void rgb_to_ycbcr(const float* in, float* out) noexcept {
-    const float r = in[0], g = in[1], b = in[2];
-    const float y = 0.299f * r + 0.587f * g + 0.114f * b;
+template <class F>
+void rgb_to_ycbcr(const F* in, F* out) noexcept {
+    const F r = in[0], g = in[1], b = in[2];
+    const F y = F(0.299) * r + F(0.587) * g + F(0.114) * b;
     out[0] = clamp01(y);
-    out[1] = clamp01(0.5f + (b - y) / 1.772f);
-    out[2] = clamp01(0.5f + (r - y) / 1.402f);
+    out[1] = clamp01(F(0.5) + (b - y) / F(1.772));
+    out[2] = clamp01(F(0.5) + (r - y) / F(1.402));
 }
 
-void ycbcr_to_rgb(const float* in, float* out) noexcept {
-    const float y = in[0], cb = in[1] - 0.5f, cr = in[2] - 0.5f;
-    const float r = y + 1.402f * cr, b = y + 1.772f * cb;
-    const float g = (y - 0.299f * r - 0.114f * b) / 0.587f;
+template <class F>
+void ycbcr_to_rgb(const F* in, F* out) noexcept {
+    const F y = in[0], cb = in[1] - F(0.5), cr = in[2] - F(0.5);
+    const F r = y + F(1.402) * cr, b = y + F(1.772) * cb;
+    const F g = (y - F(0.299) * r - F(0.114) * b) / F(0.587);
     out[0] = clamp01(r);
     out[1] = clamp01(g);
     out[2] = clamp01(b);
 }
 
-conversion to_rgb_of(color_space s) {
+template <class F>
+conversion<F> to_rgb_of(color_space s) {
     switch (s) {
-        case color_space::rgb: return copy3;
-        case color_space::hsv: return hsv_to_rgb;
-        case color_space::hsl: return hsl_to_rgb;
-        case color_space::ycbcr: return ycbcr_to_rgb;
+        case color_space::rgb: return copy3<F>;
+        case color_space::hsv: return hsv_to_rgb<F>;
+        case color_space::hsl: return hsl_to_rgb<F>;
+        case color_space::ycbcr: return ycbcr_to_rgb<F>;
     }
     throw std::invalid_argument("unknown colour space");
 }
-conversion from_rgb_of(color_space s) {
+template <class F>
+conversion<F> from_rgb_of(color_space s) {
     switch (s) {
-        case color_space::rgb: return copy3;
-        case color_space::hsv: return rgb_to_hsv;
-        case color_space::hsl: return rgb_to_hsl;
-        case color_space::ycbcr: return rgb_to_ycbcr;
+        case color_space::rgb: return copy3<F>;
+        case color_space::hsv: return rgb_to_hsv<F>;
+        case color_space::hsl: return rgb_to_hsl<F>;
+        case color_space::ycbcr: return rgb_to_ycbcr<F>;
     }
     throw std::invalid_argument("unknown colour space");
 }
 
 bool has_hue(color_space s) noexcept { return s == color_space::hsv || s == color_space::hsl; }
 
-// --------------------------------------------------------------------------------------- values <-> floats
-// In 8 bits the hue has 256 steps for the whole turn and everything else 255 steps.
+// --------------------------------------------------------------------------------------- values <-> numbers
+// A level of an unsigned type is level / max (everything, the hue included); the hue of 8 bits is the one exception
+// and has 256 steps for the whole turn (a hue that rounds up to 1 is 0 again). A float or double is read as it is
+// (the hue wraps, the rest is clamped to [0, 1]) and written as it is.
 
-inline float decode(std::uint8_t v, bool hue) noexcept { return hue ? float(v) / 256.0f : float(v) / 255.0f; }
-inline std::uint8_t encode(float v, bool hue) noexcept {
-    if (hue) return std::uint8_t(int(v * 256.0f + 0.5f) & 255);  // 256 steps: a hue that rounds up to 1 is 0 again
-    v = v > 0.0f ? v : 0.0f;
-    v = v < 1.0f ? v : 1.0f;
-    return std::uint8_t(v * 255.0f + 0.5f);
+template <class T, class F>
+inline F decode(T v) noexcept {
+    if constexpr (std::is_floating_point_v<T>) return clamp01(F(v));
+    else return F(v) / F(std::numeric_limits<T>::max());
+}
+template <class T, class F>
+inline F decode_hue(T v) noexcept {
+    if constexpr (std::is_floating_point_v<T>) return F(v);
+    else if constexpr (std::is_same_v<T, std::uint8_t>) return F(v) / F(256);
+    else return F(v) / F(std::numeric_limits<T>::max());
+}
+
+template <class T, class F>
+inline T encode(F v) noexcept {
+    if constexpr (std::is_floating_point_v<T>) {
+        return T(v);
+    } else {
+        v = v > F(0) ? v : F(0);
+        v = v < F(1) ? v : F(1);
+        return T(v * F(std::numeric_limits<T>::max()) + F(0.5));
+    }
+}
+template <class T, class F>
+inline T encode_hue(F v) noexcept {
+    if constexpr (std::is_same_v<T, std::uint8_t>) return T(int(v * F(256) + F(0.5)) & 255);
+    else return encode<T, F>(v);
 }
 
 }  // namespace
 
 template <class T>
-traits::if_image_t<mat<T>, void> detail::convert_color_inplace_mat(mat<T>& img, color_space from, color_space to) {
-    const conversion into_rgb = to_rgb_of(from), out_of_rgb = from_rgb_of(to);  // throw for an unknown space
+traits::if_pixel_value_t<T> detail::convert_color_inplace_mat(mat<T>& img, color_space from, color_space to) {
+    using F = traits::compute_t<T>;
+    const conversion<F> into_rgb = to_rgb_of<F>(from), out_of_rgb = from_rgb_of<F>(to);  // throw for an unknown space
     if (img.empty()) return;
     const int c = img.channels();
     if (c != 3 && c != 4) throw std::invalid_argument("a colour conversion needs an image of 3 or 4 channels (RGB or RGBA)");
@@ -159,32 +198,31 @@ traits::if_image_t<mat<T>, void> detail::convert_color_inplace_mat(mat<T>& img, 
             T* row = img.row(int(y));
             for (int x = 0; x < img.width(); ++x) {
                 T* px = row + std::size_t(x) * std::size_t(c);
-                float v[3], rgb[3], res[3];
-                for (int k = 0; k < 3; ++k) {
-                    if constexpr (std::is_same_v<T, std::uint8_t>) {
-                        v[k] = decode(px[k], hue_in && k == 0);
-                    } else {
-                        // the hue wraps (it is made into [0, 1) by hsv_to_rgb); everything else is read as the nearest end
-                        v[k] = (hue_in && k == 0) ? px[k] : clamp01(px[k]);
+                F v[3], rgb[3], res[3];
+                for (int k = 0; k < 3; ++k) v[k] = (hue_in && k == 0) ? decode_hue<T, F>(px[k]) : decode<T, F>(px[k]);
+                if constexpr (std::is_floating_point_v<T>) {
+                    if (v[0] != v[0] || v[1] != v[1] || v[2] != v[2]) {  // a NaN
+                        px[0] = px[1] = px[2] = std::numeric_limits<T>::quiet_NaN();
+                        continue;
                     }
-                }
-                if (v[0] != v[0] || v[1] != v[1] || v[2] != v[2]) {  // a NaN (floats only)
-                    px[0] = px[1] = px[2] = std::numeric_limits<T>::quiet_NaN();
-                    continue;
                 }
                 into_rgb(v, rgb);
                 out_of_rgb(rgb, res);
-                for (int k = 0; k < 3; ++k) {
-                    if constexpr (std::is_same_v<T, std::uint8_t>) px[k] = encode(res[k], hue_out && k == 0);
-                    else px[k] = res[k];
-                }
+                for (int k = 0; k < 3; ++k) px[k] = (hue_out && k == 0) ? encode_hue<T, F>(res[k]) : encode<T, F>(res[k]);
             }
         }
     });
 }
 
-template STB_API void detail::convert_color_inplace_mat<std::uint8_t>(mat<std::uint8_t>&, color_space, color_space);
-template STB_API void detail::convert_color_inplace_mat<float>(mat<float>&, color_space, color_space);
+#define STB_COLORSPACE_INSTANTIATE(T) \
+    template STB_API void detail::convert_color_inplace_mat<T>(mat<T>&, color_space, color_space);
+
+STB_COLORSPACE_INSTANTIATE(std::uint8_t)
+STB_COLORSPACE_INSTANTIATE(std::uint16_t)
+STB_COLORSPACE_INSTANTIATE(std::uint32_t)
+STB_COLORSPACE_INSTANTIATE(float)
+STB_COLORSPACE_INSTANTIATE(double)
+#undef STB_COLORSPACE_INSTANTIATE
 
 std::string_view color_space_name(color_space s) noexcept {
     switch (s) {
