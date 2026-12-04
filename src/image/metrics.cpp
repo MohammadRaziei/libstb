@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "stb/parallel.hpp"
+#include "stb/traits.hpp"
 
 namespace stb {
 namespace {
@@ -45,6 +46,13 @@ Sum sum_rows(const mat<T>& a, const mat<T>& b, F f) {
     return total;
 }
 
+// The largest value of the type: what a level is divided by (and the peak of psnr); 1 for float and double.
+template <class T>
+constexpr double peak_of() {
+    if constexpr (std::is_floating_point_v<T>) return 1.0;
+    else return double(std::numeric_limits<T>::max());
+}
+
 double psnr_from_mse(double mse, double peak) {
     if (mse == 0.0) return std::numeric_limits<double>::infinity();
     return 10.0 * std::log10(peak * peak / mse);
@@ -69,13 +77,16 @@ std::vector<double> ssim_weights() {
     return w;
 }
 
-inline double as_unit(std::uint8_t v) { return double(v) / 255.0; }
-inline double as_unit(float v) { return double(v); }
+template <class T>
+inline double as_unit(T v) {
+    return double(v) / peak_of<T>();
+}
 
 // One output row block: output rows [y0, y1) of every channel. The five windowed sums (of a, b, a^2, b^2, a*b) are
 // made horizontally for the input rows y0 .. y1 + win - 2 and then vertically, all in double and in one fixed order.
 template <class T>
-void ssim_block(const mat<T>& a, const mat<T>& b, const std::vector<double>& w, int y0, int y1, mat32f& out) {
+void ssim_block(const mat<T>& a, const mat<T>& b, const std::vector<double>& w, int y0, int y1, mat<traits::compute_t<T>>& out) {
+    using O = traits::compute_t<T>;
     const int c = a.channels();
     const int ow = out.width();
     const int rows_in = (y1 - y0) + win - 1;
@@ -111,7 +122,7 @@ void ssim_block(const mat<T>& a, const mat<T>& b, const std::vector<double>& w, 
     }
     constexpr double c1 = 0.01 * 0.01, c2 = 0.03 * 0.03;  // (K * L)^2 with L = 1
     for (int y = y0; y < y1; ++y) {
-        float* dst = out.row(y);
+        O* dst = out.row(y);
         for (std::size_t o = 0; o < line; ++o) {
             double m[maps] = {0, 0, 0, 0, 0};
             for (int t = 0; t < win; ++t) {
@@ -123,17 +134,17 @@ void ssim_block(const mat<T>& a, const mat<T>& b, const std::vector<double>& w, 
             const double var_a = m[2] - mu_a * mu_a, var_b = m[3] - mu_b * mu_b, cov = m[4] - mu_a * mu_b;
             const double num = (2.0 * mu_a * mu_b + c1) * (2.0 * cov + c2);
             const double den = (mu_a * mu_a + mu_b * mu_b + c1) * (var_a + var_b + c2);
-            dst[o] = float(num / den);
+            dst[o] = O(num / den);
         }
     }
 }
 
 template <class T>
-mat32f ssim_map_of(const mat<T>& a, const mat<T>& b) {
+mat<traits::compute_t<T>> ssim_map_of(const mat<T>& a, const mat<T>& b) {
     check_pair(a, b);
     if (a.width() < win || a.height() < win) throw std::invalid_argument("ssim needs a picture of at least 11 x 11");
     const int ow = a.width() - (win - 1), oh = a.height() - (win - 1);
-    mat32f out(ow, oh, a.channels());
+    mat<traits::compute_t<T>> out(ow, oh, a.channels());
     const std::vector<double> w = ssim_weights();
     constexpr int block = 32;  // output rows per piece of work (the input rows around them are read again)
     const std::size_t blocks = (std::size_t(oh) + block - 1) / block;
@@ -146,11 +157,12 @@ mat32f ssim_map_of(const mat<T>& a, const mat<T>& b) {
     return out;
 }
 
-double mean_of(const mat32f& m) {
+template <class O>
+double mean_of(const mat<O>& m) {
     double total = 0.0;
     const std::size_t h = std::size_t(m.height());
     for (std::size_t y = 0; y < h; ++y) {
-        const float* r = m.row(int(y));
+        const O* r = m.row(int(y));
         double s = 0.0;
         for (std::size_t i = 0; i < m.stride(); ++i) s += double(r[i]);
         total += s;
@@ -162,41 +174,63 @@ double mean_of(const mat32f& m) {
 
 // ---------------------------------------------------------------------------------------------------- public
 
-double mae(const mat8u& a, const mat8u& b) {
+template <class T>
+traits::if_pixel_value_t<T, double> detail::mae_mat(const mat<T>& a, const mat<T>& b) {
     check_pair(a, b);
-    const std::uint64_t s = sum_rows<std::uint8_t, std::uint64_t>(
-        a, b, [](std::uint8_t x, std::uint8_t y) { return std::uint64_t(x > y ? x - y : y - x); });
-    return double(s) / double(a.size());
-}
-double mae(const mat32f& a, const mat32f& b) {
-    check_pair(a, b);
-    return sum_rows<float, double>(a, b, [](float x, float y) { return std::fabs(double(x) - double(y)); }) / double(a.size());
+    if constexpr (std::is_same_v<T, std::uint8_t>) {  // exact integer sums
+        const std::uint64_t s = sum_rows<T, std::uint64_t>(a, b, [](T x, T y) { return std::uint64_t(x > y ? x - y : y - x); });
+        return double(s) / double(a.size());
+    } else {
+        return sum_rows<T, double>(a, b, [](T x, T y) { return std::fabs(double(x) - double(y)); }) / double(a.size());
+    }
 }
 
-double mse(const mat8u& a, const mat8u& b) {
+template <class T>
+traits::if_pixel_value_t<T, double> detail::mse_mat(const mat<T>& a, const mat<T>& b) {
     check_pair(a, b);
-    const std::uint64_t s = sum_rows<std::uint8_t, std::uint64_t>(a, b, [](std::uint8_t x, std::uint8_t y) {
-        const std::uint64_t d = std::uint64_t(x > y ? x - y : y - x);
-        return d * d;
-    });
-    return double(s) / double(a.size());
-}
-double mse(const mat32f& a, const mat32f& b) {
-    check_pair(a, b);
-    return sum_rows<float, double>(a, b,
-                                   [](float x, float y) {
+    if constexpr (std::is_same_v<T, std::uint8_t>) {
+        const std::uint64_t s = sum_rows<T, std::uint64_t>(a, b, [](T x, T y) {
+            const std::uint64_t d = std::uint64_t(x > y ? x - y : y - x);
+            return d * d;
+        });
+        return double(s) / double(a.size());
+    } else {
+        return sum_rows<T, double>(a, b,
+                                   [](T x, T y) {
                                        const double d = double(x) - double(y);
                                        return d * d;
                                    }) /
-           double(a.size());
+               double(a.size());
+    }
 }
 
-double psnr(const mat8u& a, const mat8u& b) { return psnr_from_mse(mse(a, b), 255.0); }
-double psnr(const mat32f& a, const mat32f& b) { return psnr_from_mse(mse(a, b), 1.0); }
+template <class T>
+traits::if_pixel_value_t<T, double> detail::psnr_mat(const mat<T>& a, const mat<T>& b) {
+    return psnr_from_mse(mse_mat<T>(a, b), peak_of<T>());
+}
 
-mat32f ssim_map(const mat8u& a, const mat8u& b) { return ssim_map_of(a, b); }
-mat32f ssim_map(const mat32f& a, const mat32f& b) { return ssim_map_of(a, b); }
-double ssim(const mat8u& a, const mat8u& b) { return mean_of(ssim_map_of(a, b)); }
-double ssim(const mat32f& a, const mat32f& b) { return mean_of(ssim_map_of(a, b)); }
+template <class T>
+traits::if_pixel_value_t<T, mat<traits::compute_t<T>>> detail::ssim_map_mat(const mat<T>& a, const mat<T>& b) {
+    return ssim_map_of(a, b);
+}
+
+template <class T>
+traits::if_pixel_value_t<T, double> detail::ssim_mat(const mat<T>& a, const mat<T>& b) {
+    return mean_of(ssim_map_of(a, b));
+}
+
+#define STB_METRICS_INSTANTIATE(T)                                                                           \
+    template STB_API double detail::mae_mat<T>(const mat<T>&, const mat<T>&);                                 \
+    template STB_API double detail::mse_mat<T>(const mat<T>&, const mat<T>&);                                 \
+    template STB_API double detail::psnr_mat<T>(const mat<T>&, const mat<T>&);                                \
+    template STB_API mat<traits::compute_t<T>> detail::ssim_map_mat<T>(const mat<T>&, const mat<T>&);        \
+    template STB_API double detail::ssim_mat<T>(const mat<T>&, const mat<T>&);
+
+STB_METRICS_INSTANTIATE(std::uint8_t)
+STB_METRICS_INSTANTIATE(std::uint16_t)
+STB_METRICS_INSTANTIATE(std::uint32_t)
+STB_METRICS_INSTANTIATE(float)
+STB_METRICS_INSTANTIATE(double)
+#undef STB_METRICS_INSTANTIATE
 
 }  // namespace stb

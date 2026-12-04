@@ -261,14 +261,14 @@ UTEST(libstb_wide_tests, test_the_histogram_of_a_wide_image_has_equal_bins_over_
     }
 }
 
-UTEST(libstb_wide_tests, test_the_metrics_of_wide_images_are_those_of_the_8_bit_ones_in_units_of_the_range) {
+UTEST(libstb_wide_tests, test_the_metrics_of_wide_images_are_those_of_the_8_bit_ones_in_levels_of_their_type) {
     const mat8u a = make_picture(32, 32, 3);
     const mat8u b = mat8u(stb::gaussian_blur(a, 1.0f));
     const stb::mat<std::uint16_t> a16 = widen<std::uint16_t>(a), b16 = widen<std::uint16_t>(b);
     const stb::mat<std::uint32_t> a32 = widen<std::uint32_t>(a), b32 = widen<std::uint32_t>(b);
-    EXPECT_NEAR(stb::mae(a16, b16) * 255.0, stb::mae(a, b), 1e-3);
-    EXPECT_NEAR(stb::mae(a32, b32) * 255.0, stb::mae(a, b), 1e-3);
-    EXPECT_NEAR(stb::mse(a16, b16) * 255.0 * 255.0, stb::mse(a, b), 1e-2);
+    EXPECT_NEAR(stb::mae(a16, b16) / 65535.0 * 255.0, stb::mae(a, b), 1e-3);  // mae and mse are in levels of the type
+    EXPECT_NEAR(stb::mae(a32, b32) / 4294967295.0 * 255.0, stb::mae(a, b), 1e-3);
+    EXPECT_NEAR(stb::mse(a16, b16) / (65535.0 * 65535.0) * 255.0 * 255.0, stb::mse(a, b), 1e-2);
     EXPECT_NEAR(stb::psnr(a16, b16), stb::psnr(a, b), 1e-2);
     EXPECT_NEAR(stb::psnr(a32, b32), stb::psnr(a, b), 1e-2);
     EXPECT_NEAR(stb::ssim(a16, b16), stb::ssim(a, b), 1e-3);

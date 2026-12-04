@@ -592,30 +592,29 @@ void bind_image_ops(nb::module_& m, nb::class_<stb::image>& image_cls) {
     // ---- metrics
     const char* pair_doc =
         "Both pictures are Images, or both float32 arrays, of the same size and channels. Every channel counts, alpha included.";
-    const auto both = [&](const char* name, double (*on_u8)(const stb::mat8u&, const stb::mat8u&),
-                          double (*on_f32)(const stb::mat32f&, const stb::mat32f&), const std::string& doc) {
+    const auto both = [&](const char* name, auto fn, const std::string& doc) {
         m.def(
             name,
-            [on_u8](const stb::image& a, const stb::image& b) {
+            [fn](const stb::image& a, const stb::image& b) {
                 nb::gil_scoped_release release;
-                return on_u8(a, b);
+                return fn(static_cast<const stb::mat8u&>(a), static_cast<const stb::mat8u&>(b));
             },
             "a"_a, "b"_a, doc.c_str());
         m.def(
             name,
-            [on_f32](const f32_array& a, const f32_array& b) {
+            [fn](const f32_array& a, const f32_array& b) {
                 const stb::mat32f ma = view_of(a), mb = view_of(b);
                 nb::gil_scoped_release release;
-                return on_f32(ma, mb);
+                return fn(ma, mb);
             },
             "a"_a, "b"_a);
     };
-    both("mae", stb::mae, stb::mae,
+    both("mae", [](const auto& a, const auto& b) { return stb::mae(a, b); },
          std::string("The mean absolute difference, in levels (0 to 255) for Images and in value units for float32 arrays.\n") + pair_doc);
-    both("mse", stb::mse, stb::mse, std::string("The mean squared difference (levels^2 for Images).\n") + pair_doc);
-    both("psnr", stb::psnr, stb::psnr,
+    both("mse", [](const auto& a, const auto& b) { return stb::mse(a, b); }, std::string("The mean squared difference (levels^2 for Images).\n") + pair_doc);
+    both("psnr", [](const auto& a, const auto& b) { return stb::psnr(a, b); },
          std::string("Peak signal-to-noise ratio in dB (peak 255 for Images, 1 for float32 arrays); inf for equal pictures.\n") + pair_doc);
-    both("ssim", stb::ssim, stb::ssim,
+    both("ssim", [](const auto& a, const auto& b) { return stb::ssim(a, b); },
          std::string("Structural similarity (Wang et al. 2004: Gaussian window 11 x 11, sigma 1.5, like scikit-image's\n"
                      "structural_similarity(gaussian_weights=True)): the mean of ssim_map(). The picture must be at least 11 x 11.\n") + pair_doc);
     def_dispatch(m, image_cls, "ssim_map", stb_kinds,

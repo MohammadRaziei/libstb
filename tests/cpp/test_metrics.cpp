@@ -200,3 +200,85 @@ UTEST(libstb_metrics_tests, test_the_result_does_not_depend_on_the_number_of_thr
     EXPECT_EQ(stb::ssim(a, b), ssim1);
     EXPECT_TRUE(same_bits(stb::ssim_map(a, b), map1));
 }
+
+// ------------------------------------------------------------------------------------------- every pixel type
+// mae and mse are in levels of the type (as for 8 bits), the peak of psnr is the largest level, ssim reads level / max, and
+// 32 bits and double are computed in double: nothing goes through a float.
+
+namespace {
+
+template <class T>
+stb::mat<T> row_of(const std::vector<T>& v) {
+    return stb::mat<T>(int(v.size()), 1, 1, v);
+}
+
+template <class T>
+stb::mat<T> noise_of(int w, int h, std::uint32_t seed) {
+    stb::mat<T> m(w, h, 1);
+    std::uint32_t s = seed;
+    for (T& v : m) {
+        s = s * 1664525u + 1013904223u;
+        if constexpr (std::is_floating_point_v<T>) v = T((s >> 8) & 0xFFFFFFu) / T(16777215);
+        else v = T(std::uint64_t(s >> 8) * std::numeric_limits<T>::max() / 0xFFFFFFu);
+    }
+    return m;
+}
+
+static_assert(std::is_same_v<decltype(stb::ssim_map(std::declval<const mat8u&>(), std::declval<const mat8u&>())), mat32f>);
+static_assert(std::is_same_v<decltype(stb::ssim_map(std::declval<const stb::mat<std::uint16_t>&>(), std::declval<const stb::mat<std::uint16_t>&>())), mat32f>);
+static_assert(std::is_same_v<decltype(stb::ssim_map(std::declval<const stb::mat<std::uint32_t>&>(), std::declval<const stb::mat<std::uint32_t>&>())), stb::mat<double>>);
+static_assert(std::is_same_v<decltype(stb::ssim_map(std::declval<const stb::mat<double>&>(), std::declval<const stb::mat<double>&>())), stb::mat<double>>);
+
+}  // namespace
+
+UTEST(libstb_metrics_tests, test_mae_mse_and_psnr_of_16_bit_values_by_hand_in_levels) {
+    const auto a = row_of<std::uint16_t>({0, 100, 65535, 1000});
+    const auto b = row_of<std::uint16_t>({10, 90, 65535, 1004});  // differences 10, 10, 0, 4
+    EXPECT_EQ(stb::mae(a, b), 6.0);
+    EXPECT_EQ(stb::mse(a, b), 54.0);
+    EXPECT_NEAR(stb::psnr(a, b), 10.0 * std::log10(65535.0 * 65535.0 / 54.0), 1e-9);
+}
+
+UTEST(libstb_metrics_tests, test_32_bit_levels_that_a_float_cannot_tell_apart_count) {
+    const auto a = row_of<std::uint32_t>({4000000001u, 4000000000u});
+    const auto b = row_of<std::uint32_t>({4000000000u, 4000000002u});  // differences 1 and 2
+    EXPECT_EQ(stb::mae(a, b), 1.5);
+    EXPECT_EQ(stb::mse(a, b), 2.5);
+    EXPECT_NEAR(stb::psnr(a, b), 10.0 * std::log10(4294967295.0 * 4294967295.0 / 2.5), 1e-9);
+    EXPECT_EQ(stb::mae(a, a), 0.0);
+    EXPECT_TRUE(std::isinf(stb::psnr(a, a)));
+}
+
+UTEST(libstb_metrics_tests, test_double_differences_below_the_float_resolution_count) {
+    const double moved = 0.5 + 1e-12;
+    const double d = moved - 0.5;
+    const auto a = row_of<double>({0.5, 0.25});
+    const auto b = row_of<double>({moved, 0.25});
+    EXPECT_EQ(stb::mae(a, b), d / 2.0);
+    EXPECT_EQ(stb::mse(a, b), d * d / 2.0);
+    EXPECT_NEAR(stb::psnr(a, b), 10.0 * std::log10(1.0 / (d * d / 2.0)), 1e-6);
+}
+
+UTEST(libstb_metrics_tests, test_a_nan_makes_the_double_result_nan_and_wrong_shapes_are_refused) {
+    const auto a = row_of<double>({0.5, std::numeric_limits<double>::quiet_NaN()});
+    EXPECT_TRUE(std::isnan(stb::mae(a, row_of<double>({0.5, 0.5}))));
+    ASSERT_THROWS(stb::mse(row_of<std::uint16_t>({1, 2, 3}), row_of<std::uint16_t>({1, 2})), std::invalid_argument);
+    ASSERT_THROWS(stb::mae(stb::mat<std::uint32_t>(), stb::mat<std::uint32_t>()), std::invalid_argument);
+    ASSERT_THROWS(stb::ssim(noise_of<double>(10, 10, 1u), noise_of<double>(10, 10, 2u)), std::invalid_argument);
+}
+
+UTEST(libstb_metrics_tests, test_ssim_of_wide_and_double_pictures_is_one_for_equal_ones_and_falls_with_noise) {
+    const auto a16 = noise_of<std::uint16_t>(20, 18, 5u), b16 = noise_of<std::uint16_t>(20, 18, 6u);
+    const auto a32 = noise_of<std::uint32_t>(20, 18, 5u), b32 = noise_of<std::uint32_t>(20, 18, 6u);
+    const auto ad = noise_of<double>(20, 18, 5u), bd = noise_of<double>(20, 18, 6u);
+    EXPECT_NEAR(stb::ssim(a16, a16), 1.0, 1e-6);
+    EXPECT_NEAR(stb::ssim(a32, a32), 1.0, 1e-12);
+    EXPECT_NEAR(stb::ssim(ad, ad), 1.0, 1e-15);
+    EXPECT_LT(stb::ssim(a16, b16), 0.5);
+    EXPECT_LT(stb::ssim(a32, b32), 0.5);
+    EXPECT_LT(stb::ssim(ad, bd), 0.5);
+    EXPECT_NEAR(stb::ssim(a32, b32), stb::ssim(ad, bd), 1e-9);  // the same pictures as levels / max and as values
+    const stb::mat<double> map = stb::ssim_map(ad, bd);
+    EXPECT_EQ(map.width(), 10);
+    EXPECT_EQ(map.height(), 8);
+}
