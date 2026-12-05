@@ -16,14 +16,14 @@ using utils::parallel_for;
 
 constexpr double thin_ns = 6.0;  // the direction test and up to two neighbours for one value, a floor of what one core does (stb/parallel.hpp)
 
-// The picture as one channel of floats (the 0 to 1 range): the luma of 3 or 4 channels, the channel itself for 1.
+// The picture as one channel of floats (the 0 to 1 range; the whole of canny works in float): the luma of 3 or 4 channels, the channel itself for 1.
 template <class T>
 mat32f unit_gray(const mat<T>& src) {
     const int c = src.channels();
     if (c != 1 && c != 3 && c != 4) throw std::invalid_argument("canny needs a picture of 1, 3 or 4 channels");
     mat32f f;
-    if constexpr (std::is_same_v<T, std::uint8_t>) f = cast<float>(src);
-    else f = src.copy();
+    if constexpr (std::is_same_v<T, float>) f = src.copy();
+    else f = cast<float>(src);  // an unsigned level as level / max, a double rounded to float
     if (c == 1) return f;
     mat32f gray(src.width(), src.height(), 1);
     parallel_for(std::size_t(src.height()), double(src.width()) * 2.0, [&](std::size_t b, std::size_t e) {
@@ -118,7 +118,10 @@ mat8u canny_mat(const mat<T>& src, float low, float high, float sigma) {
 }
 
 template STB_API mat8u canny_mat<std::uint8_t>(const mat<std::uint8_t>&, float, float, float);
+template STB_API mat8u canny_mat<std::uint16_t>(const mat<std::uint16_t>&, float, float, float);
+template STB_API mat8u canny_mat<std::uint32_t>(const mat<std::uint32_t>&, float, float, float);
 template STB_API mat8u canny_mat<float>(const mat<float>&, float, float, float);
+template STB_API mat8u canny_mat<double>(const mat<double>&, float, float, float);
 
 }  // namespace detail
 }  // namespace stb

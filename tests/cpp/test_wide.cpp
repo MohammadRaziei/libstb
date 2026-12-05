@@ -97,8 +97,6 @@ UTEST(libstb_wide_tests, test_every_unsigned_integer_up_to_32_bits_is_one_family
     using stb::traits::is_unsigned_pixel_v;
     static_assert(is_unsigned_pixel_v<std::uint8_t> && is_unsigned_pixel_v<std::uint16_t> && is_unsigned_pixel_v<std::uint32_t>);
     static_assert(!is_unsigned_pixel_v<std::uint64_t> && !is_unsigned_pixel_v<std::int16_t> && !is_unsigned_pixel_v<bool> && !is_unsigned_pixel_v<float>);
-    // only uint8_t has compiled code: the others go through float
-    static_assert(!stb::traits::is_emulated_pixel_v<std::uint8_t> && stb::traits::is_emulated_pixel_v<std::uint16_t> && stb::traits::is_emulated_pixel_v<std::uint32_t>);
     EXPECT_TRUE(is_unsigned_pixel_v<std::uint16_t>);
     EXPECT_FALSE(is_unsigned_pixel_v<std::uint64_t>);
 }

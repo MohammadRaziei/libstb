@@ -34,11 +34,9 @@ UTEST(libstb_traits_tests, test_every_unsigned_integer_up_to_32_bits_is_a_pixel_
 UTEST(libstb_traits_tests, test_the_pixels_with_a_table_of_levels_are_those_of_at_most_16_bits) {
     using namespace stb::traits;
     static_assert(is_tabled_pixel_v<std::uint8_t> && is_tabled_pixel_v<std::uint16_t> && !is_tabled_pixel_v<std::uint32_t>);
-    static_assert(!is_continuous_pixel_v<std::uint8_t> && !is_continuous_pixel_v<std::uint16_t> && is_continuous_pixel_v<std::uint32_t>);
-    static_assert(!is_tabled_pixel_v<float> && !is_continuous_pixel_v<float>);
-    static_assert(is_native_pixel_v<std::uint8_t> && is_native_pixel_v<float> && !is_native_pixel_v<std::uint16_t>);
-    static_assert(is_emulated_pixel_v<std::uint16_t> && is_emulated_pixel_v<std::uint32_t> && !is_emulated_pixel_v<std::uint8_t>);
-    EXPECT_TRUE(is_continuous_pixel_v<std::uint32_t>);
+    static_assert(!is_tabled_pixel_v<float> && !is_tabled_pixel_v<double>);
+    EXPECT_TRUE(is_tabled_pixel_v<std::uint16_t>);
+    EXPECT_FALSE(is_tabled_pixel_v<std::uint32_t>);
 }
 
 UTEST(libstb_traits_tests, test_what_a_function_takes_is_an_image_input_or_a_mat_of_an_unsigned_pixel) {

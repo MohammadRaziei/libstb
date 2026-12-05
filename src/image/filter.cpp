@@ -507,33 +507,19 @@ void check_radius(int radius) {
 
 }  // namespace
 
-mat32f median_filter(const mat32f& src, int radius, edge_mode edge) {
-    check_radius(radius);
-    if (src.empty()) return mat32f();
-    mat32f out(src.width(), src.height(), src.channels());
-    median_into(src, radius, edge, out.data());
-    return out;
-}
-
-// The 16 and 32-bit pixels (see traits::is_emulated_pixel_v): the median of the values themselves, with no float in between.
 template <class T>
-mat<T> detail::median_mat(const mat<T>& src, int radius, edge_mode edge) {
+detail::filter_out_t<T> detail::median_mat(const mat<T>& src, int radius, edge_mode edge) {
     check_radius(radius);
-    if (src.empty()) return mat<T>();
-    mat<T> out(src.width(), src.height(), src.channels());
+    if (src.empty()) return detail::filter_out_t<T>();
+    detail::filter_out_t<T> out = make_out<T>(src.width(), src.height(), src.channels());
     median_into(src, radius, edge, out.data());
     return out;
 }
-template STB_API mat<std::uint16_t> detail::median_mat<std::uint16_t>(const mat<std::uint16_t>&, int, edge_mode);
-template STB_API mat<std::uint32_t> detail::median_mat<std::uint32_t>(const mat<std::uint32_t>&, int, edge_mode);
-
-image8u median_filter(const mat8u& src, int radius, edge_mode edge) {
-    check_radius(radius);
-    if (src.empty()) return image8u();
-    image8u out(src.width(), src.height(), pixel_format_from_channels(src.channels()));
-    median_into(src, radius, edge, out.data());
-    return out;
-}
+template STB_API detail::filter_out_t<std::uint8_t> detail::median_mat<std::uint8_t>(const mat<std::uint8_t>&, int, edge_mode);
+template STB_API detail::filter_out_t<std::uint16_t> detail::median_mat<std::uint16_t>(const mat<std::uint16_t>&, int, edge_mode);
+template STB_API detail::filter_out_t<std::uint32_t> detail::median_mat<std::uint32_t>(const mat<std::uint32_t>&, int, edge_mode);
+template STB_API detail::filter_out_t<float> detail::median_mat<float>(const mat<float>&, int, edge_mode);
+template STB_API detail::filter_out_t<double> detail::median_mat<double>(const mat<double>&, int, edge_mode);
 
 // ============================================================================================ bilateral
 

@@ -48,23 +48,10 @@ template <class T>
 inline constexpr bool is_unsigned_pixel_v = std::is_integral_v<T> && std::is_unsigned_v<T> && !std::is_same_v<T, bool> &&
                                             std::numeric_limits<T>::digits <= std::numeric_limits<double>::digits;
 
-// The pixel types the algorithms are compiled for (with their SIMD kernels): 8 bits and float.
-template <class T>
-inline constexpr bool is_native_pixel_v = std::is_same_v<T, std::uint8_t> || std::is_same_v<T, float>;
-
-// The unsigned pixels that are not native (16 and 32 bits): the same functions take them, and run them through float (cast<float>,
-// the float algorithm, cast<T>), so no code is written for each width.
-template <class T>
-inline constexpr bool is_emulated_pixel_v = is_unsigned_pixel_v<T> && !is_native_pixel_v<T>;
-
 // The unsigned pixels that have a table with one entry for each level (the histogram functions and the look-up tables work on levels):
 // the types of at most 16 bits, 256 and 65536 entries. A type with more levels (32 bits) has no such table.
 template <class T>
 inline constexpr bool is_tabled_pixel_v = is_unsigned_pixel_v<T> && std::numeric_limits<T>::digits <= 16;
-
-// The unsigned pixels that are not tabled (32 bits): their levels are treated as the continuous 0 to 1 of a float.
-template <class T>
-inline constexpr bool is_continuous_pixel_v = is_unsigned_pixel_v<T> && !is_tabled_pixel_v<T>;
 
 // The floating types an array of pixels can also be made of (the arithmetic of a filter is done in one of these), and any pixel type.
 template <class T>

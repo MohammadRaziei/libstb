@@ -652,23 +652,4 @@ private:
     std::size_t max_bytes_ = default_max_decode_bytes;
 };
 
-
-namespace detail {
-// A function of floats applied to an emulated pixel image: to float, the function, back to the type (a new image).
-template <class T, class Fn>
-mat<T> via_float(const mat<T>& src, Fn&& fn) {
-    return cast<T>(fn(cast<float>(src)));
-}
-// The same for a function that changes its argument: img gets the result (img may view memory of someone else's, so the values
-// are written into it).
-template <class T, class Fn>
-void via_float_inplace(mat<T>& img, Fn&& fn) {
-    if (img.empty()) return;
-    mat32f f = cast<float>(img);
-    fn(f);
-    const mat<T> back = cast<T>(f);
-    std::copy(back.data(), back.data() + back.size(), img.data());
-}
-}  // namespace detail
-
 }  // namespace stb

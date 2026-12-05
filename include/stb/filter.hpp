@@ -1,8 +1,8 @@
 #pragma once
 
 // Filters: convolution, blurs, gradients, the median, sharpening and pixelizing. They work on 8-bit data (mat8u, so image8u too) and on
-// floats (mat32f, which is image32f); an 8-bit input gives an image8u, a float one gives a mat32f. A 16 or 32 bits mat<T> is accepted too and
-// gives a mat<T> (through float, see the section on the other unsigned pixels). Every
+// floats (mat32f, which is image32f); an 8-bit input gives an image8u, a float one gives a mat32f. A mat<T> of any other pixel type (16 or
+// 32 bits, double) is accepted too and gives a mat<T>, computed in traits::compute_t<T>. Every
 // filter is applied to each channel on its own, returns a new array of the same size and channels, and
 // uses all the cores when the work is big enough (stb::set_threads), with the same result on every
 // number of threads and on every SIMD backend (stb::set_simd).
@@ -63,6 +63,8 @@ template <class T>
 STB_API gradients sobel_mat(const mat<T>& src, edge_mode edge);
 template <class T>
 STB_API gradients scharr_mat(const mat<T>& src, edge_mode edge);
+template <class T>
+STB_API filter_out_t<T> median_mat(const mat<T>& src, int radius, edge_mode edge);
 template <class T>
 STB_API filter_out_t<T> bilateral_mat(const mat<T>& src, int radius, float sigma_space, float sigma_range, edge_mode edge);
 // guide: null for the picture itself
@@ -129,10 +131,14 @@ STB_API mat32f magnitude(const gradients& g);
 
 // The median of the (2 * radius + 1)-square around each value, per channel: it removes isolated noise (salt and pepper)
 // and keeps edges. radius must be 1 to 1000, else invalid_argument. An 8-bit input costs about the same for every
-// radius (a sliding histogram); on floats the cost grows with radius^2 per value. On floats a NaN sorts after every
-// number, so a window that is more than half NaN gives NaN.
-STB_API mat32f median_filter(const mat32f& src, int radius, edge_mode edge = edge_mode::clamp);
-STB_API image8u median_filter(const mat8u& src, int radius, edge_mode edge = edge_mode::clamp);
+// radius (a sliding histogram); on every other type the cost grows with radius^2 per value, and the median is taken on the
+// values themselves (an order statistic: exact for 32 bits too). On floats a NaN sorts after every number, so a window that
+// is more than half NaN gives NaN.
+template <class M>
+traits::if_pixel_mat_t<M, detail::filter_out_t<traits::mat_value_t<M>>> median_filter(const M& src, int radius,
+                                                                                    edge_mode edge = edge_mode::clamp) {
+    return detail::median_mat<traits::mat_value_t<M>>(src, radius, edge);
+}
 
 // ---- bilateral_filter: smooths without blurring edges. Every colour channel becomes the weighted mean of the
 // (2 * radius + 1)-square around it, where a neighbour weighs exp(-r^2 / (2 sigma_space^2)) (r its distance in pixels)
@@ -172,20 +178,6 @@ detail::filter_out_t<traits::mat_value_t<M>> guided_filter(const M& src, const G
                                                           edge_mode edge = edge_mode::clamp) {
     const mat<traits::mat_value_t<M>>& g = guide;
     return detail::guided_mat<traits::mat_value_t<M>>(src, &g, radius, eps, edge);
-}
-
-// ---- the same filters for the other unsigned pixels (16 and 32 bits, see traits::is_emulated_pixel_v): the picture is read as
-// value / max, goes through the float filter above and comes back as a mat<T> with the rounding and clamping of the type (cast).
-// The arguments, the edge modes and the errors are those of the float filter. For 32 bits the float has 24 bits of mantissa, so
-// the result is exact only to that precision. (The filters that are not here yet are written once for every type, see above.)
-namespace detail {
-template <class T>
-STB_API mat<T> median_mat(const mat<T>& src, int radius, edge_mode edge);
-}
-// The median is an order statistic, so it is taken on the values themselves (exact for 32 bits too), not through float.
-template <class T, class = std::enable_if_t<traits::is_emulated_pixel_v<T>>>
-mat<T> median_filter(const mat<T>& src, int radius, edge_mode edge = edge_mode::clamp) {
-    return detail::median_mat<T>(src, radius, edge);
 }
 
 // The functions below take an image (1 to 4 channels: gray, gray + alpha, RGB, RGBA) and give back what they were
@@ -249,18 +241,9 @@ traits::if_pixel_mat_t<M> pixelize(const M& src, int block_w, int block_h = 0) {
 }
 
 namespace detail {
-// The work of canny(), for std::uint8_t and float: not an API of its own, call canny().
+// The work of canny(), for every pixel type: not an API of its own, call canny().
 template <class T>
 STB_API mat8u canny_mat(const mat<T>& src, float low, float high, float sigma);
-}  // namespace detail
-
-namespace detail {
-// canny for any pixel input: a 16 or 32 bits image goes through float
-template <class T>
-mat8u canny_any(const mat<T>& src, float low, float high, float sigma) {
-    if constexpr (traits::is_emulated_pixel_v<T>) return canny_mat<float>(cast<float>(src), low, high, sigma);
-    else return canny_mat<T>(src, low, high, sigma);
-}
 }  // namespace detail
 
 // ---- canny: the edges of a picture as a mask (a mat8u, 255 on an edge, 0 elsewhere), one value wide. A picture of 3 or
@@ -269,11 +252,11 @@ mat8u canny_any(const mat<T>& src, float low, float high, float sigma) {
 // magnitude to the ridge along the direction of the gradient, and the hysteresis: a ridge point is an edge when its
 // magnitude is at least `high`, or at least `low` and connected (8 neighbours) through such points to one that is.
 // The two limits are fractions of a step from 0 to 1 across the picture, along an axis: the magnitude of Sobel divided
-// by 4 (8-bit values are read as value / 255), the same for 8 bits and floats. Throws invalid_argument unless
+// by 4 (an unsigned level is read as level / max), the same for every type; the work is done in float. Throws invalid_argument unless
 // 0 <= low <= high and sigma is a finite number >= 0.
 template <class M>
-traits::if_pixel_t<M, mat8u> canny(const M& src, float low = 0.1f, float high = 0.2f, float sigma = 1.0f) {
-    return detail::canny_any<traits::mat_value_t<M>>(src, low, high, sigma);
+traits::if_pixel_mat_t<M, mat8u> canny(const M& src, float low = 0.1f, float high = 0.2f, float sigma = 1.0f) {
+    return detail::canny_mat<traits::mat_value_t<M>>(src, low, high, sigma);
 }
 
 }  // namespace stb

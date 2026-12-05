@@ -653,3 +653,67 @@ UTEST(libstb_tone_tests, test_the_result_does_not_depend_on_the_number_of_thread
     ASSERT_TRUE(same_bytes(one, many));
     ASSERT_TRUE(same_bits(one_f, many_f));
 }
+
+// ------------------------------------------------------------------------------ 32 bits and double (no float in between)
+// 32 bits, float and double are read as 0 to 1 (a level as level / max) and mapped in the compute type: float, or double for 32 bits
+// and double, so no level of a 32-bit picture is lost in a float.
+
+namespace {
+
+double largest_gap(const stb::mat<double>& a, const stb::mat32f& b) {
+    double d = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) d = std::max(d, std::fabs(a.data()[i] - double(b.data()[i])));
+    return d;
+}
+
+stb::mat<double> as_double(const mat32f& f) {
+    stb::mat<double> d(f.width(), f.height(), f.channels());
+    for (std::size_t i = 0; i < f.size(); ++i) d.data()[i] = double(f.data()[i]);
+    return d;
+}
+
+}  // namespace
+
+UTEST(libstb_tone_tests, test_32_bit_levels_that_a_float_cannot_tell_apart_pass_through_gamma_and_levels_exactly) {
+    const std::uint32_t levels[] = {4000000000u, 4000000001u, 4000000002u, 4294967295u, 1u};
+    const stb::mat<std::uint32_t> img(5, 1, 1, std::vector<std::uint32_t>(levels, levels + 5));
+    const stb::mat<std::uint32_t> g = stb::gamma(img, 1.0f);
+    const stb::mat<std::uint32_t> l = stb::levels(img, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_EQ(g(i, 0, 0), levels[i]);
+        EXPECT_EQ(l(i, 0, 0), levels[i]);
+    }
+    // a real curve: within one level of the exact value, which a float could not give near 4e9
+    const std::uint32_t spread[] = {4000000000u, 4000000004u, 4000000008u};
+    const stb::mat<std::uint32_t> s3(3, 1, 1, std::vector<std::uint32_t>(spread, spread + 3));
+    const stb::mat<std::uint32_t> curved = stb::gamma(s3, 2.0f);
+    for (int i = 0; i < 3; ++i) EXPECT_NEAR(double(curved(i, 0, 0)), std::sqrt(double(spread[i]) / 4294967295.0) * 4294967295.0, 1.0);
+}
+
+UTEST(libstb_tone_tests, test_the_tone_functions_of_double_follow_the_float_ones) {
+    const mat32f f = patterned_f(21, 17, 3, 95u);
+    const stb::mat<double> d = as_double(f);
+    const tone_mode pc = tone_mode::per_channel;
+    EXPECT_LE(largest_gap(stb::equalize(d, pc), stb::equalize(f, pc)), 1e-5);
+    EXPECT_LE(largest_gap(stb::auto_contrast(d, 2.0f, pc), stb::auto_contrast(f, 2.0f, pc)), 1e-5);
+    EXPECT_LE(largest_gap(stb::clahe(d, 2.0f, 3, 2, pc), stb::clahe(f, 2.0f, 3, 2, pc)), 1e-5);
+    EXPECT_LE(largest_gap(stb::gamma(d, 1.7f), stb::gamma(f, 1.7f)), 1e-5);
+    EXPECT_LE(largest_gap(stb::levels(d, 0.1f, 0.9f, 1.3f, 0.05f, 0.95f), stb::levels(f, 0.1f, 0.9f, 1.3f, 0.05f, 0.95f)), 1e-5);
+    EXPECT_LE(largest_gap(stb::match_histogram(d, as_double(patterned_f(21, 17, 3, 96u)), pc), stb::match_histogram(f, patterned_f(21, 17, 3, 96u), pc)), 1e-5);
+}
+
+UTEST(libstb_tone_tests, test_a_32_bit_picture_is_equalized_like_the_same_values_as_doubles) {
+    const mat32f f = patterned_f(19, 15, 1, 97u);
+    stb::mat<std::uint32_t> w(f.width(), f.height(), 1);
+    stb::mat<double> d(f.width(), f.height(), 1);
+    for (std::size_t i = 0; i < f.size(); ++i) {
+        w.data()[i] = std::uint32_t(double(f.data()[i]) * 4294967295.0 + 0.5);
+        d.data()[i] = double(w.data()[i]) / 4294967295.0;  // the very values the levels stand for
+    }
+    const stb::mat<std::uint32_t> a = stb::equalize(w);
+    const stb::mat<double> b = stb::equalize(d);
+    for (std::size_t i = 0; i < a.size(); ++i) EXPECT_NEAR(double(a.data()[i]) / 4294967295.0, b.data()[i], 1e-9);
+    const stb::mat<std::uint32_t> c = stb::clahe(w, 2.0f, 3, 3);
+    const stb::mat<double> e = stb::clahe(d, 2.0f, 3, 3);
+    for (std::size_t i = 0; i < c.size(); ++i) EXPECT_NEAR(double(c.data()[i]) / 4294967295.0, e.data()[i], 1e-9);
+}
