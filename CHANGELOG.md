@@ -7,6 +7,8 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-05
+
 ### Fixed
 - **`try_base64_decode` (and `base64_decode`) is twice as fast.** It wrote every byte with `push_back` and went back through the "clean group" test for each four characters; it now writes through a pointer into a buffer of the right size and runs through all clean groups of four in a row. Same results on every input (a fuzz of 300,000 inputs against the old decoder, white space and padding included), and a new test for the places where a long clean run ends. It showed in novasvg, which decodes the `@font-face` of an SVG with it: loading an SVG with a 548 KB embedded font went from 3.65 ms to 1.92 ms.
 
@@ -844,7 +846,8 @@ First state: C++17 core over the stb single-header libraries with image decoding
 encoding (PNG, JPEG, BMP, TGA), resizing with selectable filters, TrueType font rendering, and a
 nanobind Python binding.
 
-[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/mohammadraziei/libstb/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/mohammadraziei/libstb/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/mohammadraziei/libstb/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/mohammadraziei/libstb/compare/v0.9.0...v0.10.0
