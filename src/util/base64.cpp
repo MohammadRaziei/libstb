@@ -29,32 +29,37 @@ constexpr auto decode_table = make_decode_table();
 }  // namespace
 
 std::optional<std::vector<std::uint8_t>> try_base64_decode(std::string_view text) {
-    std::vector<std::uint8_t> out;
-    out.reserve(text.size() / 4 * 3 + 3);  // four characters make three bytes: never more room than that is needed
+    // Four characters make three bytes, so this is never more room than is needed. The bytes are written through a pointer
+    // (a push_back per byte costs more than the decoding does: the payload of an embedded font is hundreds of kilobytes).
+    std::vector<std::uint8_t> out(text.size() / 4 * 3 + 3);
+    std::uint8_t* w = out.data();
 
     std::size_t count = 0;  // sextets seen
     std::size_t pads = 0;   // '=' seen
     std::uint32_t acc = 0;  // bits not written yet
     int bits = 0;
     const std::size_t n = text.size();
+    const auto* s = reinterpret_cast<const unsigned char*>(text.data());
     for (std::size_t i = 0; i < n; ++i) {
-        // A clean group of four sextets at a byte boundary (no padding or white space before it) is three bytes
-        // with nothing to carry between them: the common case, and most of the time.
-        if (bits == 0 && pads == 0 && i + 4 <= n) {
-            const std::uint8_t a = decode_table[static_cast<unsigned char>(text[i])];
-            const std::uint8_t b = decode_table[static_cast<unsigned char>(text[i + 1])];
-            const std::uint8_t c = decode_table[static_cast<unsigned char>(text[i + 2])];
-            const std::uint8_t d = decode_table[static_cast<unsigned char>(text[i + 3])];
-            if ((a | b | c | d) < 64) {
-                out.push_back(std::uint8_t((a << 2) | (b >> 4)));
-                out.push_back(std::uint8_t((b << 4) | (c >> 2)));
-                out.push_back(std::uint8_t((c << 6) | d));
+        // Clean groups of four sextets at a byte boundary (no padding or white space before them) are three bytes with
+        // nothing to carry between them: the common case, and most of the time. Run through all of them in a row.
+        if (bits == 0 && pads == 0) {
+            while (i + 4 <= n) {
+                const std::uint8_t a = decode_table[s[i]];
+                const std::uint8_t b = decode_table[s[i + 1]];
+                const std::uint8_t c = decode_table[s[i + 2]];
+                const std::uint8_t d = decode_table[s[i + 3]];
+                if ((a | b | c | d) >= 64) break;
+                w[0] = std::uint8_t((a << 2) | (b >> 4));
+                w[1] = std::uint8_t((b << 4) | (c >> 2));
+                w[2] = std::uint8_t((c << 6) | d);
+                w += 3;
                 count += 4;
-                i += 3;
-                continue;
+                i += 4;
             }
+            if (i >= n) break;
         }
-        const std::uint8_t v = decode_table[static_cast<unsigned char>(text[i])];
+        const std::uint8_t v = decode_table[s[i]];
         if (v < 64) {
             if (pads > 0) return std::nullopt;  // data after the padding
             acc = (acc << 6) | v;
@@ -62,7 +67,7 @@ std::optional<std::vector<std::uint8_t>> try_base64_decode(std::string_view text
             ++count;
             if (bits >= 8) {
                 bits -= 8;
-                out.push_back(std::uint8_t(acc >> bits));
+                *w++ = std::uint8_t(acc >> bits);
             }
         } else if (v == k_pad) {
             ++pads;
@@ -72,6 +77,7 @@ std::optional<std::vector<std::uint8_t>> try_base64_decode(std::string_view text
     }
     if (count % 4 == 1) return std::nullopt;                   // one character is not even a byte
     if (pads != 0 && (pads > 2 || (count + pads) % 4 != 0)) return std::nullopt;  // padding that does not complete a group
+    out.resize(static_cast<std::size_t>(w - out.data()));
     return out;
 }
 

@@ -88,3 +88,29 @@ UTEST(libstb_base64_tests, test_a_large_buffer_round_trips) {
     for (std::size_t i = 0; i < text.size(); i += 76) wrapped += text.substr(i, 76) + "\r\n";
     ASSERT_TRUE(stb::base64_decode(wrapped) == bytes);
 }
+
+// The decoder takes clean groups of four characters in a row; these are the places where such a run ends.
+UTEST(libstb_base64_tests, test_a_long_clean_run_ends_correctly_at_white_space_padding_and_junk) {
+    std::string raw;
+    for (int i = 0; i < 300; ++i) raw.push_back(char(i * 7));  // 300 bytes: 400 characters, no padding
+    const std::string coded = encode(raw);
+
+    // line breaks at every column, so groups are cut at every position
+    for (const std::size_t width : {1u, 2u, 3u, 4u, 5u, 75u, 76u, 77u}) {
+        std::string wrapped;
+        for (std::size_t i = 0; i < coded.size(); i += width) wrapped += coded.substr(i, width) + (i % 2 == 0 ? "\n" : "\r\n");
+        ASSERT_TRUE(decode(wrapped) == raw);
+    }
+
+    std::string junk = coded;
+    junk[200] = '!';  // the middle of a long run
+    ASSERT_TRUE(rejects(junk));
+    ASSERT_TRUE(rejects(coded + "A"));  // one character too many: not even a byte
+
+    const std::string padded = encode(raw + "x");  // ends with "=="
+    ASSERT_TRUE(decode(padded) == raw + "x");
+    ASSERT_TRUE(rejects(padded + "A"));  // data after the padding
+    std::string early = padded;
+    early.insert(early.size() / 2, "=");  // padding in the middle of a long run
+    ASSERT_TRUE(rejects(early));
+}
