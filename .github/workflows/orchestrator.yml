@@ -93,6 +93,11 @@ jobs:
   deploy-pages:
     needs: [cmake]
     runs-on: ubuntu-latest
+    # One deployment at a time: a second run waits for the first (and is not cancelled in the middle of it), because two deployments
+    # to the one Pages site at once fail with "Deployment failed, try again later".
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       contents: write
       pages: write
