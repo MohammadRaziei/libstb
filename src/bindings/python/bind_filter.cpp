@@ -583,43 +583,27 @@ void bind_image_ops(nb::module_& m, nb::class_<stb::image>& image_cls) {
         std::string("Converts the colour channels from the space `from_space` to `to_space` (ColorSpace, or \"rgb\", \"hsv\", \"hsl\",\n"
                     "\"ycbcr\"). 3 or 4 channels (an alpha channel is never changed); the array keeps its type and size and its\n"
                     "channels become (H, S, V), (H, S, L), (Y, Cb, Cr) or (R, G, B). In 8 bits every channel is 0 to 255 and the hue has\n"
-                    "256 steps for the full turn; in float32 every channel is 0 to 1 and the hue is a fraction of the turn. YCbCr is the\n"
-                    "full-range BT.601 of JPEG.\n");
+                    "256 steps for the full turn; in 16 and 32 bits every channel is 0 to the largest level and the hue is a fraction of the\n"
+                    "turn (the largest level is a whole turn); in float32 and float64 every channel is 0 to 1 and the hue is a fraction of\n"
+                    "the turn. YCbCr is the full-range BT.601 of JPEG.\n");
     def_dispatch(m, image_cls, "convert_color", stb_kinds,
                  [](const auto& x, stb::color_space from, stb::color_space to) { return stb::convert_color(x, from, to); },
                  "src"_a, "from_space"_a, "to_space"_a, color_doc.c_str());
 
     // ---- metrics
-    const char* pair_doc =
-        "Both pictures are Images, or both float32 arrays, of the same size and channels. Every channel counts, alpha included.";
-    const auto both = [&](const char* name, auto fn, const std::string& doc) {
-        m.def(
-            name,
-            [fn](const stb::image& a, const stb::image& b) {
-                nb::gil_scoped_release release;
-                return fn(static_cast<const stb::mat8u&>(a), static_cast<const stb::mat8u&>(b));
-            },
-            "a"_a, "b"_a, doc.c_str());
-        m.def(
-            name,
-            [fn](const f32_array& a, const f32_array& b) {
-                const stb::mat32f ma = view_of(a), mb = view_of(b);
-                nb::gil_scoped_release release;
-                return fn(ma, mb);
-            },
-            "a"_a, "b"_a);
-    };
-    both("mae", [](const auto& a, const auto& b) { return stb::mae(a, b); },
-         std::string("The mean absolute difference, in levels (0 to 255) for Images and in value units for float32 arrays.\n") + pair_doc);
-    both("mse", [](const auto& a, const auto& b) { return stb::mse(a, b); }, std::string("The mean squared difference (levels^2 for Images).\n") + pair_doc);
-    both("psnr", [](const auto& a, const auto& b) { return stb::psnr(a, b); },
-         std::string("Peak signal-to-noise ratio in dB (peak 255 for Images, 1 for float32 arrays); inf for equal pictures.\n") + pair_doc);
-    both("ssim", [](const auto& a, const auto& b) { return stb::ssim(a, b); },
-         std::string("Structural similarity (Wang et al. 2004: Gaussian window 11 x 11, sigma 1.5, like scikit-image's\n"
-                     "structural_similarity(gaussian_weights=True)): the mean of ssim_map(). The picture must be at least 11 x 11.\n") + pair_doc);
-    def_dispatch(m, image_cls, "ssim_map", stb_kinds,
-                 [](const auto& a, const auto& b) { return stb::ssim_map(a, b); },
-                 "a"_a, "b"_a, (std::string("The local SSIM values as a float32 array of shape (H - 10, W - 10, C) ((H - 10, W - 10) for a (H, W) array): one per window that lies inside the picture.\n") + "Two Images, two uint8 arrays or two float32 arrays of the same shape.\n").c_str());
+    const std::string pair_doc =
+        "Both pictures are of the same kind (two Images, or two arrays of the same dtype), size and channels. Every channel counts, alpha included.";
+    def_dispatch(m, image_cls, "mae", stb_kinds, [](const auto& a, const auto& b) { return stb::mae(a, b); }, "a"_a, "b"_a,
+                 ("The mean absolute difference, in levels of the type (0 to 255 for 8 bits, 0 to 65535 for 16 bits, ...) and in value units for float arrays.\n" + pair_doc).c_str());
+    def_dispatch(m, image_cls, "mse", stb_kinds, [](const auto& a, const auto& b) { return stb::mse(a, b); }, "a"_a, "b"_a,
+                 ("The mean squared difference (levels^2 of the type; value units^2 for float arrays).\n" + pair_doc).c_str());
+    def_dispatch(m, image_cls, "psnr", stb_kinds, [](const auto& a, const auto& b) { return stb::psnr(a, b); }, "a"_a, "b"_a,
+                 ("Peak signal-to-noise ratio in dB (the peak is the largest level of the type: 255 for 8 bits, 65535 for 16 bits, ...; 1 for float arrays); inf for equal pictures.\n" + pair_doc).c_str());
+    def_dispatch(m, image_cls, "ssim", stb_kinds, [](const auto& a, const auto& b) { return stb::ssim(a, b); }, "a"_a, "b"_a,
+                 ("Structural similarity (Wang et al. 2004: Gaussian window 11 x 11, sigma 1.5, like scikit-image's\n"
+                  "structural_similarity(gaussian_weights=True)): the mean of ssim_map(). The picture must be at least 11 x 11.\n" + pair_doc).c_str());
+    def_dispatch(m, image_cls, "ssim_map", stb_kinds, [](const auto& a, const auto& b) { return stb::ssim_map(a, b); }, "a"_a, "b"_a,
+                 ("The local SSIM values as an array of shape (H - 10, W - 10, C) ((H - 10, W - 10) for a (H, W) array): one per window that lies inside the picture; float32, and float64 for uint32 and float64 pictures.\n" + pair_doc).c_str());
 }
 
 // ---- scharr, thresholds, morphology, connected components and canny (stb/threshold.hpp, morphology.hpp, components.hpp, filter.hpp)

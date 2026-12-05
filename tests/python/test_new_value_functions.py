@@ -70,7 +70,7 @@ def test_a_filter_of_a_float32_array_is_a_float32_array_and_keeps_the_shape(name
 @pytest.mark.parametrize("name,args", FILTERS, ids=FIDS)
 def test_a_filter_refuses_what_it_would_have_to_convert(name, args):
     fn = getattr(stb, name)
-    for bad in (RGB8.astype(np.float64), RGB8.astype(np.int32), np.asfortranarray(RGB8), RGB8[:, ::2]):
+    for bad in (RGB8.astype(np.float16), RGB8.astype(np.int32), np.asfortranarray(RGB8), RGB8[:, ::2]):
         with pytest.raises(TypeError):
             fn(bad, *args)
 
@@ -152,7 +152,7 @@ def test_gradients_are_a_tuple_of_two_float32_arrays_of_the_shape_of_the_argumen
     assert ax.shape == (21, 25) and np.array_equal(ax, dx[:, :, 0]) and np.array_equal(ay, dy[:, :, 0])
     fx, fy = fn(f32(GRAY8)[:, :, None])
     assert fx.shape == (21, 25, 1) and fx.dtype == np.float32
-    for bad in (GRAY8.astype(np.float64), GRAY8.astype(np.int32)):
+    for bad in (GRAY8.astype(np.float16), GRAY8.astype(np.int32)):
         with pytest.raises(TypeError):
             fn(bad)
 
@@ -301,7 +301,7 @@ def test_a_warp_gives_a_new_value_of_the_kind_and_the_shape_of_the_argument(fn, 
     assert f(np.ascontiguousarray(RGB8[:, :, 0]), m, interpolation="nearest").shape == (24, 30)
     assert f(RGB8, m, 10, 12, interpolation="nearest").shape == (12, 10, 3)
     with pytest.raises(TypeError):
-        f(RGB8.astype(np.float64), m)
+        f(RGB8.astype(np.float16), m)
     with pytest.raises(ValueError):
         f(RGB8, m, interpolation="nonsense")
 

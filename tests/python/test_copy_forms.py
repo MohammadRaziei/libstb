@@ -92,7 +92,7 @@ def test_a_read_only_array_is_read_and_a_gray_array_keeps_its_shape(name, args):
 @pytest.mark.parametrize("name,args", CASES, ids=IDS)
 def test_nothing_is_converted_silently(name, args):
     fn = getattr(stb, name)
-    for bad in (RGB8.astype(np.float64), RGB8.astype(np.int32), RGB8.astype(np.uint16), np.asfortranarray(RGB8), RGB8[:, ::2]):
+    for bad in (RGB8.astype(np.float16), RGB8.astype(np.int32), RGB8.astype(np.uint64), np.asfortranarray(RGB8), RGB8[:, ::2]):
         with pytest.raises(TypeError):
             fn(bad, *args)
     with pytest.raises(TypeError):

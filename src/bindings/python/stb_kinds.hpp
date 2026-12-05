@@ -134,6 +134,6 @@ struct nanobind_backend::kind<stb::image> {
 namespace stb_py {
 
 // The kinds of the functions, in the order the overloads are tried (the class first: it is the cheapest to test).
-inline constexpr polybind::kinds<stb::image, stb::mat8u, stb::mat32f> stb_kinds{};
+inline constexpr polybind::kinds<stb::image, stb::mat8u, stb::mat32f, stb::mat<std::uint16_t>, stb::mat<std::uint32_t>, stb::mat<double>> stb_kinds{};
 
 }  // namespace stb_py

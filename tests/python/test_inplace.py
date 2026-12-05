@@ -101,13 +101,13 @@ def test_nothing_is_converted_silently(name, args, plain):
     fn = getattr(stb, name)
     ro = RGB8.copy()
     ro.flags.writeable = False
-    for bad in (RGB8.astype(np.float64), RGB8.astype(np.int32), ro, RGB8[:, ::2], [[1, 2], [3, 4]], "x.png"):
+    for bad in (RGB8.astype(np.float16), RGB8.astype(np.int32), ro, RGB8[:, ::2], [[1, 2], [3, 4]], "x.png"):
         with pytest.raises(TypeError):
             fn(bad, *args)
 
 
 def test_a_refused_array_is_left_untouched():
-    arr = RGB8.astype(np.float64)
+    arr = RGB8.astype(np.float16)
     before = arr.copy()
     with pytest.raises(TypeError):
         stb.gamma_inplace(arr, 2.0)
