@@ -1,10 +1,14 @@
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "conftest.hpp"
 #include "stb/draw.hpp"
+#include "stb/threads.hpp"
 #include "util/file.hpp"
 
 // font::family_name / is_bold / is_italic / scan / system_fonts. libstb-info.ttc
@@ -199,4 +203,40 @@ UTEST(libstb_font_info_tests, test_system_fonts_of_this_machine_does_not_throw) 
     for (const auto& d : dirs) ASSERT_TRUE(std::filesystem::is_directory(d));
     const auto all = stb::font::system_fonts();
     for (const auto& f : all) ASSERT_TRUE(f.index >= 0);
+}
+
+// system_fonts scans the files on several threads and puts the answers together in the order of the sorted paths.
+UTEST(libstb_font_info_tests, test_system_fonts_gives_the_same_list_on_one_thread_and_on_many) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "libstb_system_fonts_threads_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "nested");
+    const char* sources[] = {"libstb-info.ttc", "libstb-latin-test.ttf", "libstb-curves-test.ttf", "libstb-cff-test.otf", "libstb-info.woff"};
+    for (int i = 0; i < 60; ++i) {
+        const fs::path to = (i % 3 == 0 ? dir / "nested" : dir) / ("copy" + std::to_string(i) + "-" + sources[i % 5]);
+        fs::copy_file(data(sources[i % 5]), to);
+    }
+    {  // files that are named like fonts and are not: skipped, on every thread count
+        std::ofstream(dir / "broken.ttf") << "this is not a font";
+        std::ofstream(dir / "empty.otf");
+    }
+
+    const auto key = [](const stb::system_font_info& f) {
+        return std::make_tuple(f.path.string(), f.index, f.family_name, f.legacy_family_name, f.bold, f.italic, f.weight, f.width, f.weight_min, f.weight_max);
+    };
+    std::vector<stb::system_font_info> one, many;
+    {
+        stb::thread_scope threads(1);
+        one = stb::font::system_fonts({dir});
+    }
+    {
+        stb::thread_scope threads(8);
+        many = stb::font::system_fonts({dir});
+    }
+    ASSERT_TRUE(one.size() > 60u);  // the collection has four faces
+    ASSERT_EQ(one.size(), many.size());
+    for (std::size_t i = 0; i < one.size(); ++i) ASSERT_TRUE(key(one[i]) == key(many[i]));
+    ASSERT_TRUE(std::is_sorted(one.begin(), one.end(), [](const auto& a, const auto& b) { return std::make_pair(a.path, a.index) < std::make_pair(b.path, b.index); }));
+    for (const auto& f : one) ASSERT_TRUE(f.path.filename() != "broken.ttf" && f.path.filename() != "empty.otf");
+    fs::remove_all(dir);
 }

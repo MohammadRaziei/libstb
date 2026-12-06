@@ -7,6 +7,9 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+### Changed
+- **`font::system_fonts` scans the font files on several threads.** It mapped and read the files of every system font folder one after the other; the files are independent, so they are now scanned on as many threads as `stb::thread_count()` and the size of the job allow (a few files stay on one thread), and put together in the order of the sorted paths, so the list is the same as before. It is the cost that a program pays at its first text: novasvg reads the installed fonts then, and on a machine with a few thousand font files that was more than the rendering of a whole diagram. A test compares the list of one thread with the list of eight.
+
 ## [0.11.2] - 2026-12-05
 
 ### Fixed

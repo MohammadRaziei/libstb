@@ -24,6 +24,7 @@
 #endif
 
 #include "util/file.hpp"
+#include "stb/parallel.hpp"
 #include "stb/rtl.hpp"
 #include "font/shaper/text_shaper.hpp"
 #include "stb/util.hpp"
@@ -649,18 +650,34 @@ std::vector<system_font_info> font::system_fonts(const std::vector<std::filesyst
             }
         }
     }
+    // A machine with a few thousand font files spends most of its time here, one file after the other (each is mapped and its
+    // name tables read): the files are independent, so they are scanned on as many threads as stb::thread_count() and the size
+    // of the job allow, and put together in the order of the sorted paths, as the single thread did.
+    const std::vector<fs::path> list(files.begin(), files.end());
+    std::vector<std::vector<font_face_info>> scanned(list.size());
+    std::vector<char> unreadable(list.size(), 0);
+    constexpr double scan_ns_per_file = 10000.0;  // a floor of what one core was measured to do: map a file and read its names
+    utils::parallel_for(list.size(), scan_ns_per_file, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) {
+            try {
+                scanned[i] = scan(list[i]);
+            } catch (const std::exception&) {
+                unreadable[i] = 1;  // unreadable, or not a font (or a WOFF2)
+            }
+        }
+    });
     std::vector<system_font_info> result;
     std::size_t skipped = 0;
-    for (const fs::path& file : files) {
-        try {
-            for (font_face_info& face : scan(file)) {
-                system_font_info found;
-                static_cast<font_face_info&>(found) = std::move(face);
-                found.path = file;
-                result.push_back(std::move(found));
-            }
-        } catch (const std::exception&) {
-            ++skipped;  // unreadable, or not a font (or a WOFF2)
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (unreadable[i]) {
+            ++skipped;
+            continue;
+        }
+        for (font_face_info& face : scanned[i]) {
+            system_font_info found;
+            static_cast<font_face_info&>(found) = std::move(face);
+            found.path = list[i];
+            result.push_back(std::move(found));
         }
     }
     detail::loggers::font().debug("system_fonts: %zu face(s) in %zu file(s), %zu file(s) skipped", result.size(), files.size(), skipped);
