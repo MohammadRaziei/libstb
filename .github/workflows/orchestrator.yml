@@ -122,11 +122,17 @@ jobs:
     - name: Setup Pages
       uses: actions/configure-pages@v4
 
+    # The name carries the attempt: a re-run of this job uploads another artifact to the same workflow run, and deploy-pages refuses a run that has
+    # two artifacts named `github-pages` ("Multiple artifacts named github-pages were unexpectedly found"). Upload and deploy are one job, so a re-run
+    # always redoes both with the same name.
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:
+        name: github-pages-${{ github.run_attempt }}
         path: ./pages
 
     - name: Deploy to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@v4
+      with:
+        artifact_name: github-pages-${{ github.run_attempt }}
