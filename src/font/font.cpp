@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 #include <stdexcept>
@@ -637,17 +638,31 @@ std::vector<system_font_info> font::system_fonts(const std::vector<std::filesyst
     namespace fs = std::filesystem;
     constexpr int max_depth = 8;  // symbolic links to folders are followed: this stops a loop
     std::set<fs::path> files;     // sorted, and a file found through two folders is read once
+    // The real path of a file is the real path of its folder and its name, unless the file is itself a link. The folder is
+    // resolved once, not for each of its files: weakly_canonical reads a link for every component of the path, and a few
+    // thousand font files made it most of the system calls of the walk.
+    std::map<fs::path, fs::path> real_dirs;
+    const auto real_path_of = [&](const fs::directory_entry& entry) {
+        std::error_code ec;
+        if (entry.is_symlink(ec)) {
+            fs::path key = fs::weakly_canonical(entry.path(), ec);
+            return ec ? entry.path() : key;
+        }
+        const fs::path folder = entry.path().parent_path();
+        auto found = real_dirs.find(folder);
+        if (found == real_dirs.end()) {
+            fs::path key = fs::weakly_canonical(folder, ec);
+            found = real_dirs.emplace(folder, ec ? folder : std::move(key)).first;
+        }
+        return found->second / entry.path().filename();
+    };
     for (const fs::path& dir : dirs) {
         std::error_code ec;
         fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied | fs::directory_options::follow_directory_symlink, ec);
         for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             if (it.depth() >= max_depth) it.disable_recursion_pending();
             std::error_code type_ec;
-            if (it->is_regular_file(type_ec) && is_font_file(it->path())) {
-                std::error_code canon_ec;
-                fs::path key = fs::weakly_canonical(it->path(), canon_ec);
-                files.insert(canon_ec ? it->path() : key);
-            }
+            if (it->is_regular_file(type_ec) && is_font_file(it->path())) files.insert(real_path_of(*it));
         }
     }
     // A machine with a few thousand font files spends most of its time here, one file after the other (each is mapped and its

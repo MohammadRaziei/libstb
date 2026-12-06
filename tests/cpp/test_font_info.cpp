@@ -240,3 +240,25 @@ UTEST(libstb_font_info_tests, test_system_fonts_gives_the_same_list_on_one_threa
     for (const auto& f : one) ASSERT_TRUE(f.path.filename() != "broken.ttf" && f.path.filename() != "empty.otf");
     fs::remove_all(dir);
 }
+
+// A font reached through a link to its folder, or by a link to the file, is listed once, under its real path.
+UTEST(libstb_font_info_tests, test_a_font_reached_through_symbolic_links_is_listed_once_under_its_real_path) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "libstb_system_fonts_links_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "real");
+    fs::copy_file(data("libstb-latin-test.ttf"), dir / "real" / "a.ttf");
+    fs::copy_file(data("libstb-info.ttc"), dir / "real" / "b.ttc");
+    std::error_code ec;
+    fs::create_directory_symlink(dir / "real", dir / "folder_link", ec);
+    if (ec) return;  // links are not allowed here (Windows without the privilege)
+    fs::create_symlink(dir / "real" / "a.ttf", dir / "file_link.ttf", ec);
+    if (ec) return;
+
+    // the folder reached by three ways: itself, the link to it, and the folder that holds both
+    const std::vector<stb::system_font_info> found = stb::font::system_fonts({dir, dir / "folder_link", dir / "real"});
+    const fs::path real = fs::weakly_canonical(dir / "real");
+    ASSERT_EQ(1u + 4u, found.size());  // a.ttf has one face and b.ttc four, each once
+    for (const auto& f : found) ASSERT_TRUE(f.path == real / "a.ttf" || f.path == real / "b.ttc");
+    fs::remove_all(dir);
+}

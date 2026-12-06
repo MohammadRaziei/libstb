@@ -8,7 +8,7 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 ## [Unreleased]
 
 ### Changed
-- **`font::system_fonts` scans the font files on several threads.** It mapped and read the files of every system font folder one after the other; the files are independent, so they are now scanned on as many threads as `stb::thread_count()` and the size of the job allow (a few files stay on one thread), and put together in the order of the sorted paths, so the list is the same as before. It is the cost that a program pays at its first text: novasvg reads the installed fonts then, and on a machine with a few thousand font files that was more than the rendering of a whole diagram. A test compares the list of one thread with the list of eight.
+- **`font::system_fonts` is faster, for the first text of a program.** novasvg reads the installed fonts when it first draws text, and on a machine with a few thousand font files that was more than the rendering of a whole diagram (about 0.2 s, most of it system calls). The files are scanned on as many threads as `stb::thread_count()` and the size of the job allow, and put together in the order of the sorted paths. And the real path of a font file is now the real path of its folder (found once per folder) and its name, where it was resolved link by link for every file: `readlink` calls went from four per file to none, and all system calls of the walk from eleven per file to five (a file that is itself a link is resolved as before). The list, the paths and the order are the same as before (compared with the previous release on trees with links to files and to folders); the first scan of 1,500 font files took 21 ms and now takes 12 ms on one core.
 
 ## [0.11.2] - 2026-12-05
 
