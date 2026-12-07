@@ -73,6 +73,13 @@ class FontAxis(NamedTuple):
     max: float
 
 
+class FontCacheSettings(NamedTuple):
+    """`Font.cache_settings()`: whether `Font.system_fonts()` keeps an index of the system fonts, and where."""
+
+    enabled: bool
+    directory: str  # "" is the user's cache folder of the platform (plus "libstb")
+
+
 class SystemFont(NamedTuple):
     """A face found by `Font.system_fonts`: open it with `Font.open(path, index=index)`."""
 
@@ -295,6 +302,34 @@ class Font:
         cannot be read are skipped."""
         found = _native.Font.system_fonts(None if dirs is None else [os.fspath(d) for d in dirs])
         return [SystemFont(str(f[0]), *f[1:]) for f in found]
+
+    @staticmethod
+    def cache_settings() -> FontCacheSettings:
+        """How `Font.system_fonts()` (without `dirs`) keeps what it learned from the font files of the system between runs of
+        a program: `enabled`, and `directory` (empty: the user's cache folder of the platform plus "libstb"). One setting for
+        the whole process, shared by everything in it that uses libstb."""
+        enabled, has_directory, directory = _native.Font.cache_settings()
+        return FontCacheSettings(bool(enabled), str(directory) if has_directory else "")
+
+    @staticmethod
+    def set_cache(enabled: Optional[bool] = None, directory: Union[str, "os.PathLike[str]", None] = None) -> FontCacheSettings:
+        """Change the cache of `Font.system_fonts()`; what is not given stays as it is (`directory=""` goes back to the folder of the
+        platform). Returns the settings now in use. A cache that cannot be read or written is not an error: the fonts are scanned
+        as if it was off."""
+        current = Font.cache_settings()
+        _native.Font.set_cache_settings(current.enabled if enabled is None else bool(enabled),
+                                        str(current.directory) if directory is None else os.fspath(directory))
+        return Font.cache_settings()
+
+    @staticmethod
+    def cache_file() -> str:
+        """The file the cache is in ("" when the settings leave nowhere to put it)."""
+        return str(_native.Font.cache_file())
+
+    @staticmethod
+    def clear_cache() -> bool:
+        """Delete the cache file; True when it is gone."""
+        return bool(_native.Font.clear_cache())
 
     def metrics(self, pixel_height: float) -> FontMetrics:
         return FontMetrics(*self._f.metrics(pixel_height))

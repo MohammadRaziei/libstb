@@ -505,6 +505,22 @@ for (const stb::system_font_info& s : stb::font::system_fonts())      // every f
     if (s.family_name == "DejaVu Sans" && !s.bold && !s.italic) f = stb::font::open(s.path, s.index);
 ```
 
+**The cache of `system_fonts()`.** Reading a few thousand font files takes longer than drawing most pages, and it is the same work
+at every start of a program, so `system_fonts()` (the form without folders) keeps its answer in a file: for every font file, the
+faces in it and the size and modification time the file had when it was read. The next run reads again only the files that are
+new or changed, and finds the rest with one `stat` each (on a cold disk that is the difference between reading 2,000 files and not
+touching them). The setting is one for the whole process, so a program that wants another folder, or none, says so once and everything
+in it that uses libstb (a Python program and the libraries it loads) follows. A cache that cannot be read or written is not an error.
+The form with folders never uses it.
+
+```cpp
+stb::font_cache_settings cache = stb::font::cache_settings();   // {enabled = true, directory = "" (the user's cache folder + "libstb")}
+cache.directory = "/var/lib/myapp/fonts";                       // or cache.enabled = false
+stb::font::set_cache_settings(cache);
+stb::font::cache_file();                                        // /var/lib/myapp/fonts/fonts.index
+stb::font::clear_cache();                                       // delete it (true when it is gone)
+```
+
 **Embedding a font in a document.** A PDF writer that wants real text (not outlines) puts the font in the file;
 `subsetter` makes a font with only the glyphs the document uses, and `font::embedding()` says what the font's license
 allows. libstb only reports the license: the program decides.
@@ -572,6 +588,9 @@ font.family_name, font.is_bold, font.is_italic   # names and style: no parsing b
 font.weight, font.width                         # OS/2 usWeightClass (400 regular) and usWidthClass (5 normal)
 stb.Font.scan("fonts.ttc")                       # [FontFaceInfo(index=0, family_name=..., bold=..., italic=..., weight=..., width=...), ...]
 stb.Font.system_fonts()                          # [SystemFont(path, index, family_name, bold, italic, weight, width), ...]
+stb.Font.set_cache(enabled=False)                # the cache of system_fonts(): one setting for the whole process; stb.Font.cache_settings()
+stb.Font.set_cache(directory="/var/lib/app")     # FontCacheSettings(enabled, directory); directory="" is the user's cache folder + "libstb"
+stb.Font.cache_file(); stb.Font.clear_cache()    # where it is; delete it
 font.glyph_index("A")                            # the font's glyph, 0 (.notdef) if it has none; font.glyph_count
 font.glyph_info(g)                               # GlyphMetrics(advance, lsb, x_min, y_min, x_max, y_max, has_outline)
 font.design_metrics                              # DesignMetrics(units_per_em, ascent, descent, line_gap, x_min, ...)

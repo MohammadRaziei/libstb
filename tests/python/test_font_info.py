@@ -6,7 +6,10 @@ italic (id 1 "Info Sans Light", the typographic id 16 "Info Sans" wins), bold it
 only, no OS/2 table).
 """
 
+import os
 import pathlib
+import shutil
+import sys
 
 import pytest
 
@@ -79,3 +82,90 @@ def test_system_fonts_of_this_machine_does_not_raise():
         assert pathlib.Path(d).is_dir()
     for f in Font.system_fonts():
         assert f.index >= 0
+
+
+# ---- the cache of Font.system_fonts() (Font.cache_settings / set_cache / cache_file / clear_cache) ----
+# A system of our own: the XDG variables make a folder of ours the font folder of the machine and a folder of ours the cache.
+linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the font folders of the system come from the XDG variables here")
+
+
+@pytest.fixture
+def own_system(tmp_path, monkeypatch):
+    fonts = tmp_path / "share" / "fonts"
+    fonts.mkdir(parents=True)
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "share"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "nothing"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    before = Font.cache_settings()
+    Font.set_cache(enabled=True, directory=tmp_path / "cache")
+    yield fonts
+    Font.set_cache(enabled=before.enabled, directory=before.directory)
+
+
+def mine(fonts):
+    return [(pathlib.Path(f.path).name, f.index, f.family_name) for f in Font.system_fonts() if pathlib.Path(f.path).parent == fonts.resolve()]
+
+
+@linux_only
+def test_cache_settings_are_read_changed_and_reset(own_system, tmp_path):
+    assert Font.cache_settings() == stb.FontCacheSettings(True, str(tmp_path / "cache"))
+    assert Font.cache_file() == str(tmp_path / "cache" / "fonts.index")
+    assert Font.set_cache(enabled=False).enabled is False  # what is not given stays
+    assert Font.cache_settings().directory == str(tmp_path / "cache")
+    assert Font.set_cache(directory="") == stb.FontCacheSettings(False, "")  # back to the folder of the platform
+    assert Font.cache_file() == str(tmp_path / "home" / ".cache" / "libstb" / "fonts.index")
+
+
+@linux_only
+def test_the_second_run_uses_the_index_and_a_file_that_did_not_change_is_not_read_again(own_system):
+    shutil.copy(INFO, own_system / "a.ttc")
+    first = mine(own_system)
+    assert len(first) == 4
+    assert pathlib.Path(Font.cache_file()).is_file()
+    assert mine(own_system) == first
+
+    # spoil the file without changing its size or its time: what the index remembers comes back
+    target = own_system / "a.ttc"
+    stat = target.stat()
+    target.write_bytes(b"x" * stat.st_size)
+    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert mine(own_system) == first
+
+    assert Font.clear_cache() is True
+    assert not pathlib.Path(Font.cache_file()).exists()
+    assert mine(own_system) == []  # read for real: it is not a font
+
+
+@linux_only
+def test_a_changed_new_or_removed_file_is_noticed(own_system):
+    shutil.copy(DATA / "libstb-latin-test.ttf", own_system / "a.ttf")
+    shutil.copy(DATA / "libstb-curves-test.ttf", own_system / "gone.ttf")
+    assert len(mine(own_system)) == 2
+    shutil.copy(INFO, own_system / "a.ttf")  # another size
+    (own_system / "gone.ttf").unlink()
+    shutil.copy(DATA / "libstb-cff-test.otf", own_system / "new.otf")
+    names = [name for name, _, _ in mine(own_system)]
+    assert sorted(set(names)) == ["a.ttf", "new.otf"]
+    assert names.count("a.ttf") == 4
+
+
+@linux_only
+def test_off_writes_nothing_and_a_damaged_index_is_ignored(own_system):
+    shutil.copy(DATA / "libstb-latin-test.ttf", own_system / "a.ttf")
+    Font.set_cache(enabled=False)
+    assert len(mine(own_system)) == 1
+    assert not pathlib.Path(Font.cache_file()).exists()
+
+    Font.set_cache(enabled=True)
+    first = mine(own_system)
+    pathlib.Path(Font.cache_file()).write_bytes(b"not an index")
+    assert mine(own_system) == first
+    assert pathlib.Path(Font.cache_file()).stat().st_size > 64  # written again
+
+
+@linux_only
+def test_folders_of_the_programs_own_never_use_the_cache(own_system):
+    shutil.copy(DATA / "libstb-latin-test.ttf", own_system / "a.ttf")
+    assert len(Font.system_fonts([own_system])) == 1
+    assert not pathlib.Path(Font.cache_file()).exists()

@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <cstdlib>
 #include "stb/path.hpp"
 
 #include <filesystem>  // only to make the symbolic links of the last test
 #include <fstream>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -263,3 +265,159 @@ UTEST(libstb_font_info_tests, test_a_font_reached_through_symbolic_links_is_list
     for (const auto& f : found) ASSERT_TRUE(f.path == real / "a.ttf" || f.path == real / "b.ttc");
     dir.rmtree();
 }
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+
+// The cache of font::system_fonts() (font_cache_settings): a system of our own, whose font folder and cache folder are folders of ours.
+namespace {
+
+class fake_system {
+public:
+    fake_system() {
+        stb::path made = stb::path::temp_dir() / "libstb_font_cache_test";
+        made.rmtree();
+        (made / "share" / "fonts").mkdirs();
+        (made / "home").mkdirs();
+        root = made.resolve();
+        for (const char* name : {"XDG_DATA_DIRS", "XDG_DATA_HOME", "XDG_CACHE_HOME", "HOME"}) {
+            const char* old = std::getenv(name);
+            saved.emplace_back(name, old ? std::optional<std::string>(old) : std::nullopt);
+        }
+        setenv("XDG_DATA_DIRS", (root / "share").c_str(), 1);
+        setenv("XDG_DATA_HOME", (root / "nothing").c_str(), 1);
+        setenv("HOME", (root / "home").c_str(), 1);
+        unsetenv("XDG_CACHE_HOME");
+        use_cache(true);
+    }
+    ~fake_system() {
+        for (const auto& [name, value] : saved) {
+            if (value) setenv(name.c_str(), value->c_str(), 1);
+            else unsetenv(name.c_str());
+        }
+        stb::font::set_cache_settings(stb::font_cache_settings{});
+        root.rmtree();
+    }
+    void use_cache(bool enabled) {
+        stb::font_cache_settings s;
+        s.enabled = enabled;
+        s.directory = root / "cache";
+        stb::font::set_cache_settings(s);
+    }
+    stb::path font(const std::string& name) const { return root / "share" / "fonts" / name; }
+    void add(const std::string& name, const char* source) const { font(name).write_text(stb::path(data(source)).read_text()); }
+    // what system_fonts() finds in our folder (the real fonts of the machine are in the list too)
+    std::vector<std::string> found() const {
+        std::vector<std::string> out;
+        for (const auto& f : stb::font::system_fonts())
+            if (f.path.is_relative_to(root / "share")) out.push_back(f.path.name().str() + "#" + std::to_string(f.index) + " " + f.family_name);
+        return out;
+    }
+    stb::path index() const { return root / "cache" / "fonts.index"; }
+
+    stb::path root;
+    std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+};
+
+}  // namespace
+
+UTEST(libstb_font_cache_tests, test_the_second_run_gives_the_same_list_and_there_is_an_index_file) {
+    fake_system sys;
+    sys.add("a.ttf", "libstb-latin-test.ttf");
+    sys.add("b.ttc", "libstb-info.ttc");
+    const auto first = sys.found();
+    ASSERT_EQ(5u, first.size());  // one face and four
+    ASSERT_TRUE(sys.index().is_file());
+    ASSERT_TRUE(stb::font::cache_file().str() == sys.index().str());
+    ASSERT_TRUE(sys.found() == first);
+}
+
+UTEST(libstb_font_cache_tests, test_a_file_with_the_same_size_and_time_is_not_read_again) {
+    fake_system sys;
+    sys.add("a.ttf", "libstb-latin-test.ttf");
+    const auto first = sys.found();
+    ASSERT_EQ(1u, first.size());
+
+    // Spoil the file without changing its size or its time: what the index remembers is what comes back.
+    const stb::path::status before = sys.font("a.ttf").stat();
+    sys.font("a.ttf").write_text(std::string(std::size_t(before.size), 'x'));
+    const struct timespec times[2] = {{time_t(before.mtime), before.mtime_nsec}, {time_t(before.mtime), before.mtime_nsec}};
+    ASSERT_EQ(0, utimensat(AT_FDCWD, sys.font("a.ttf").c_str(), times, 0));
+    ASSERT_TRUE(sys.found() == first);
+
+    ASSERT_TRUE(stb::font::clear_cache());
+    ASSERT_FALSE(sys.index().exists());
+    ASSERT_EQ(0u, sys.found().size());  // read for real, it is not a font
+}
+
+UTEST(libstb_font_cache_tests, test_a_changed_new_or_removed_file_is_noticed) {
+    fake_system sys;
+    sys.add("a.ttf", "libstb-latin-test.ttf");
+    sys.add("gone.ttf", "libstb-curves-test.ttf");
+    ASSERT_EQ(2u, sys.found().size());
+
+    sys.add("a.ttf", "libstb-info.ttc");  // another size
+    sys.font("gone.ttf").unlink();
+    sys.add("new.otf", "libstb-cff-test.otf");
+    const auto second = sys.found();
+    ASSERT_EQ(4u + 1u, second.size());  // a.ttf is the collection now (four faces), and the new .otf
+    std::size_t from_a = 0, from_new = 0;
+    for (const auto& line : second) {
+        ASSERT_TRUE(line.rfind("gone.ttf", 0) != 0);
+        from_a += line.rfind("a.ttf#", 0) == 0 ? 1 : 0;
+        from_new += line.rfind("new.otf#", 0) == 0 ? 1 : 0;
+    }
+    ASSERT_EQ(4u, from_a);
+    ASSERT_EQ(1u, from_new);
+    ASSERT_TRUE(sys.found() == second);
+}
+
+UTEST(libstb_font_cache_tests, test_a_damaged_index_is_ignored_and_written_again) {
+    fake_system sys;
+    sys.add("a.ttf", "libstb-latin-test.ttf");
+    const auto first = sys.found();
+    for (const std::string& damage : {std::string("not an index"), std::string()}) {
+        sys.index().write_text(damage);
+        ASSERT_TRUE(sys.found() == first);
+        ASSERT_TRUE(sys.index().size() > 64);
+    }
+    // a flipped byte in the body: the checksum catches it
+    std::string bytes = sys.index().read_text();
+    bytes[bytes.size() - 5] = char(bytes[bytes.size() - 5] ^ 0x55);
+    sys.index().write_text(bytes);
+    ASSERT_TRUE(sys.found() == first);
+}
+
+UTEST(libstb_font_cache_tests, test_off_writes_nothing_and_a_folder_of_the_programs_own_never_uses_it) {
+    fake_system sys;
+    sys.add("a.ttf", "libstb-latin-test.ttf");
+    sys.use_cache(false);
+    ASSERT_EQ(1u, sys.found().size());
+    ASSERT_FALSE(sys.index().exists());
+
+    sys.use_cache(true);
+    ASSERT_EQ(1u, stb::font::system_fonts({sys.root / "share" / "fonts"}).size());
+    ASSERT_FALSE(sys.index().exists());
+}
+
+UTEST(libstb_font_cache_tests, test_settings_round_trip_and_the_default_folder) {
+    fake_system sys;
+    stb::font_cache_settings s;
+    s.enabled = false;
+    s.directory = sys.root / "elsewhere";
+    stb::font::set_cache_settings(s);
+    ASSERT_FALSE(stb::font::cache_settings().enabled);
+    ASSERT_TRUE(stb::font::cache_settings().directory.str() == (sys.root / "elsewhere").str());
+    ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "elsewhere" / "fonts.index").str());
+
+    stb::font::set_cache_settings(stb::font_cache_settings{});  // the folder of the platform
+    ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "home" / ".cache" / "libstb" / "fonts.index").str());
+    setenv("XDG_CACHE_HOME", (sys.root / "xdg").c_str(), 1);
+    ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "xdg" / "libstb" / "fonts.index").str());
+    unsetenv("XDG_CACHE_HOME");
+    unsetenv("HOME");
+    ASSERT_TRUE(stb::font::cache_file().empty());  // nowhere to put it: the cache is simply not used
+    ASSERT_TRUE(stb::font::clear_cache());
+}
+#endif

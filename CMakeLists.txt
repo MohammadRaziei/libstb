@@ -40,7 +40,7 @@ file(GLOB_RECURSE LIBSTB_CORE_SOURCES CONFIGURE_DEPENDS
     ${PROJECT_SOURCE_DIR}/src/draw/*.cpp)
 
 add_library(stb_core SHARED ${LIBSTB_CORE_SOURCES})
-target_compile_definitions(stb_core PRIVATE STB_BUILDING_LIBRARY)
+target_compile_definitions(stb_core PRIVATE STB_BUILDING_LIBRARY STB_VERSION_STRING="${PROJECT_VERSION}")
 add_library(libstb::libstb ALIAS stb_core)
 
 # image::resize shares big work between std::thread threads (src/util/parallel.hpp); on Linux the

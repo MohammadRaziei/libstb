@@ -187,6 +187,18 @@ struct font_axis {
     float max = 0;
 };
 
+// How font::system_fonts() (the form without folders) keeps what it learned from the font files of the system, so that the next
+// run of a program does not read them all again: a file of its own with, for each font file, the faces in it and the size and
+// modification time of the file when it was read. Only files that are new or changed are read again. One setting for the whole
+// process, shared by everything in it that uses libstb (a Python program and the libraries it loads see the same one).
+struct font_cache_settings {
+    bool enabled = true;
+    // The folder of the file. Empty: the user's cache folder of the platform (the folder given by $XDG_CACHE_HOME or ~/.cache on
+    // Linux, ~/Library/Caches on macOS, %LOCALAPPDATA% on Windows) plus "libstb". A cache that cannot be read or written is
+    // not an error: the fonts are scanned as if it was off.
+    stb::path directory;
+};
+
 // A font face found on the system by font::system_fonts: where it is (open it with
 // font::open(path, index)) and what it calls itself.
 struct system_font_info : font_face_info {
@@ -347,6 +359,14 @@ public:
     // (subfolders too), for an application's own font folder.
     static std::vector<system_font_info> system_fonts();
     static std::vector<system_font_info> system_fonts(const std::vector<stb::path>& dirs);
+
+    // The cache of system_fonts() (see font_cache_settings): what is in use now (a copy), changing it for the whole process,
+    // the file it is in (empty when the settings leave nowhere to put it), and deleting that file (true when it is gone).
+    // Thread-safe. The form of system_fonts() with folders never reads or writes it.
+    static font_cache_settings cache_settings();
+    static void set_cache_settings(const font_cache_settings& settings);
+    static stb::path cache_file();
+    static bool clear_cache();
 
     // Throws invalid_argument on malformed UTF-8.
     text_size measure(std::string_view utf8, float pixel_height) const;

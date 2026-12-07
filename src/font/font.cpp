@@ -24,6 +24,7 @@
 #define STB_FONT_HAVE_MMAP 1
 #endif
 
+#include "font/font_cache.hpp"
 #include "util/file.hpp"
 #include "stb/parallel.hpp"
 #include "stb/rtl.hpp"
@@ -653,9 +654,9 @@ std::vector<stb::path> font::system_font_dirs() {
     return unique;
 }
 
-std::vector<system_font_info> font::system_fonts() { return system_fonts(system_font_dirs()); }
+namespace {
 
-std::vector<system_font_info> font::system_fonts(const std::vector<stb::path>& dirs) {
+std::vector<system_font_info> scan_system_fonts(const std::vector<stb::path>& dirs, bool use_cache) {
     std::set<stb::path> files;
     for (const stb::path& dir : dirs) collect_font_files(dir, 0, files);
     // A machine with a few thousand font files spends most of its time here, one file after the other (each is mapped and its
@@ -664,16 +665,71 @@ std::vector<system_font_info> font::system_fonts(const std::vector<stb::path>& d
     const std::vector<stb::path> list(files.begin(), files.end());
     std::vector<std::vector<font_face_info>> scanned(list.size());
     std::vector<char> unreadable(list.size(), 0);
+
+    // What an earlier run learned (font_cache_settings): a file whose size and modification time are the same is not read again.
+    // The cache is only for the system folders: a program that names its own folders gets what is in them now.
+    stb::path cache_path;
+    detail::fontcache::index earlier;
+    if (use_cache) {
+        const font_cache_settings cache = detail::fontcache::settings();
+        if (cache.enabled) cache_path = detail::fontcache::file_for(cache);
+        if (!cache_path.empty()) earlier = detail::fontcache::load(cache_path);
+    }
+    struct stamped {
+        std::int64_t size = 0, mtime = 0;
+        bool known = false;   // the file could be asked
+        bool reused = false;  // and the answer was in the cache
+    };
+    std::vector<stamped> stamps(cache_path.empty() ? 0 : list.size());
+
     constexpr double scan_ns_per_file = 10000.0;  // a floor of what one core was measured to do: map a file and read its names
     utils::parallel_for(list.size(), scan_ns_per_file, [&](std::size_t begin, std::size_t end) {
         for (std::size_t i = begin; i < end; ++i) {
+            if (!stamps.empty()) {
+                stamped& st = stamps[i];
+                st.known = detail::fontcache::stamp(list[i], st.size, st.mtime);  // before the read: a file that changes while it is read is read again next time
+                if (st.known) {
+                    const auto hit = earlier.find(list[i].str());
+                    if (hit != earlier.end() && hit->second.size == st.size && hit->second.mtime == st.mtime) {
+                        scanned[i] = hit->second.faces;
+                        unreadable[i] = hit->second.unreadable ? 1 : 0;
+                        st.reused = true;
+                        continue;
+                    }
+                }
+            }
             try {
-                scanned[i] = scan(list[i]);
+                scanned[i] = font::scan(list[i]);
             } catch (const std::exception&) {
                 unreadable[i] = 1;  // unreadable, or not a font (or a WOFF2)
             }
         }
     });
+
+    if (!stamps.empty()) {
+        std::size_t reused = 0;
+        for (const stamped& st : stamps) reused += st.reused ? 1 : 0;
+        // The index is written when a file was read, or when it holds a file that is gone: not on every run.
+        if (reused != list.size() || earlier.size() != reused) {
+            detail::fontcache::index now;
+            now.reserve(list.size());
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                if (!stamps[i].known) continue;
+                detail::fontcache::entry e;
+                e.size = stamps[i].size;
+                e.mtime = stamps[i].mtime;
+                e.unreadable = unreadable[i] != 0;
+                if (!e.unreadable) e.faces = scanned[i];
+                now.emplace(list[i].str(), std::move(e));
+            }
+            const bool stored = detail::fontcache::store(cache_path, now);
+            detail::loggers::font().debug("system_fonts: %zu of %zu file(s) came from the cache; the index %s", reused, list.size(),
+                                          stored ? "was written" : "could not be written");
+        } else {
+            detail::loggers::font().debug("system_fonts: all %zu file(s) came from the cache", list.size());
+        }
+    }
+
     std::vector<system_font_info> result;
     std::size_t skipped = 0;
     for (std::size_t i = 0; i < list.size(); ++i) {
@@ -690,6 +746,20 @@ std::vector<system_font_info> font::system_fonts(const std::vector<stb::path>& d
     }
     detail::loggers::font().debug("system_fonts: %zu face(s) in %zu file(s), %zu file(s) skipped", result.size(), files.size(), skipped);
     return result;
+}
+
+}  // namespace
+
+std::vector<system_font_info> font::system_fonts() { return scan_system_fonts(system_font_dirs(), true); }
+
+std::vector<system_font_info> font::system_fonts(const std::vector<stb::path>& dirs) { return scan_system_fonts(dirs, false); }
+
+font_cache_settings font::cache_settings() { return detail::fontcache::settings(); }
+void font::set_cache_settings(const font_cache_settings& settings) { detail::fontcache::set_settings(settings); }
+stb::path font::cache_file() { return detail::fontcache::file_for(detail::fontcache::settings()); }
+bool font::clear_cache() {
+    const stb::path file = cache_file();
+    return file.empty() || file.unlink() || !file.exists();
 }
 
 namespace {

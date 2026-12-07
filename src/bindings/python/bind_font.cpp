@@ -205,6 +205,22 @@ void bind_font(nb::module_& m) {
             },
             "data"_a)
         .def_static("system_font_dirs", [] { return font::system_font_dirs(); })
+        // The cache of system_fonts() (font_cache_settings): one setting for the whole process.
+        .def_static("cache_settings", [] {
+            const stb::font_cache_settings s = font::cache_settings();
+            return std::make_tuple(s.enabled, !s.directory.empty(), s.directory);  // an empty path would come back as "."
+        })
+        .def_static(
+            "set_cache_settings",
+            [](bool enabled, const stb::path& directory) {
+                stb::font_cache_settings s;
+                s.enabled = enabled;
+                s.directory = directory;
+                font::set_cache_settings(s);
+            },
+            "enabled"_a, "directory"_a)
+        .def_static("cache_file", [] { return font::cache_file(); })
+        .def_static("clear_cache", [] { return font::clear_cache(); }, nb::call_guard<nb::gil_scoped_release>())
         .def_static(
             "system_fonts",
             [](const std::optional<std::vector<stb::path>>& dirs) {
