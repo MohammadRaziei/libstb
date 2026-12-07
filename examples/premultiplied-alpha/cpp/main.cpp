@@ -1,12 +1,11 @@
 #include <algorithm>
 #include <cstdlib>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image badge = stb::image::open("badge.png");  // straight alpha, as every image
     const int w = badge.width(), h = badge.height();
     const std::uint8_t* straight = badge.data();

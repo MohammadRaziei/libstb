@@ -16,6 +16,7 @@
 #ifdef __cplusplus
 #include "stb/export.hpp"
 #include "stb/error.hpp"
+#include "stb/path.hpp"
 #include "stb/util.hpp"
 #include "stb/logging.hpp"
 #include "stb/logging_os.hpp"

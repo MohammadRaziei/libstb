@@ -1,10 +1,9 @@
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     const stb::image img = stb::image::open("astronaut.png");
     std::cout << img.width() << " " << img.height() << " " << img.channels() << "\n";

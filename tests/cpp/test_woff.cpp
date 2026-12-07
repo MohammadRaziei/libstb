@@ -204,7 +204,7 @@ UTEST(libstb_woff_tests, test_woff_files_written_by_the_tests_load_too) {
 UTEST(libstb_woff_tests, test_a_woff_has_one_face) {
     const bytes woff = read("libstb-test.woff");
     ASSERT_EQ(1, stb::font::face_count(woff));
-    ASSERT_EQ(1, stb::font::face_count(std::filesystem::path(data("libstb-curves-test.woff"))));
+    ASSERT_EQ(1, stb::font::face_count(stb::path(data("libstb-curves-test.woff"))));
     ASSERT_THROWS(stb::font::from_memory(woff, 1), stb::decode_error);
     ASSERT_THROWS(stb::font::open(data("libstb-test.woff"), 1), stb::decode_error);
     ASSERT_THROWS(stb::font::from_memory(woff, -1), std::invalid_argument);

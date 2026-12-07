@@ -1,11 +1,10 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     // A cream background of 360 x 240 pixels with an alpha channel.
     stb::image img(360, 240, stb::pixel_format::rgba);

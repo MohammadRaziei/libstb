@@ -1,6 +1,6 @@
 #include <atomic>
 #include <cerrno>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <fstream>
 #include <thread>
 
@@ -83,8 +83,8 @@ UTEST(libstb_image_tests, test_errors_form_one_hierarchy) {
 UTEST(libstb_image_tests, test_bad_arguments_throw_invalid_argument) {
     ASSERT_THROWS(stb::image::decode(nullptr, 10), std::invalid_argument);
     ASSERT_THROWS(stb::loader(nullptr, 10).run(), std::invalid_argument);
-    ASSERT_THROWS(stb::loader(std::filesystem::path("no/such/file.png")).run(), stb::io_error);
-    ASSERT_THROWS(stb::loader(std::filesystem::path("x.png")).format(static_cast<stb::pixel_format>(9)), std::invalid_argument);
+    ASSERT_THROWS(stb::loader(stb::path("no/such/file.png")).run(), stb::io_error);
+    ASSERT_THROWS(stb::loader(stb::path("x.png")).format(static_cast<stb::pixel_format>(9)), std::invalid_argument);
 }
 
 UTEST(libstb_image_tests, test_a_real_png_bomb_is_refused_from_its_header) {
@@ -187,21 +187,21 @@ UTEST(libstb_image_tests, test_copy_is_deep_and_move_transfers) {
 // ---- files ---------------------------------------------------------------
 
 UTEST(libstb_image_tests, test_open_and_read_file) {
-    const auto path = std::filesystem::temp_directory_path() / "libstb_test_open.ppm";
+    const auto path = stb::path::temp_dir() / "libstb_test_open.ppm";
     const std::string d = red_over_green();
     {
-        std::ofstream f(path, std::ios::binary);
+        std::ofstream f(path.native(), std::ios::binary);
         ASSERT_TRUE(bool(f));
         f.write(d.data(), std::streamsize(d.size()));
     }
     stb::image img = stb::image::open(path);
     ASSERT_EQ(255, img(0, 0, 0));
     ASSERT_EQ(2, stb::image_info::read_file(path).height);
-    std::filesystem::remove(path);
+    path.unlink();
 }
 
 UTEST(libstb_image_tests, test_open_missing_file_throws_io_error) {
-    const auto path = std::filesystem::temp_directory_path() / "libstb_definitely_missing.png";
+    const auto path = stb::path::temp_dir() / "libstb_definitely_missing.png";
     ASSERT_THROWS(stb::image::open(path), stb::io_error);
     ASSERT_THROWS(stb::image_info::read_file(path), stb::io_error);
 }
@@ -227,8 +227,8 @@ UTEST(libstb_image_tests, test_flip_is_per_call_and_thread_safe) {
 }
 
 UTEST(libstb_image_tests, test_io_error_carries_the_errno) {
-    const auto missing = std::filesystem::temp_directory_path() / "libstb_definitely_missing.png";
-    std::filesystem::remove(missing);
+    const auto missing = stb::path::temp_dir() / "libstb_definitely_missing.png";
+    missing.unlink();
     try {
         stb::image::open(missing);
         ASSERT_TRUE(false);  // must have thrown

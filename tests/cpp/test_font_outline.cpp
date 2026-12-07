@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <cstdint>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <set>
 #include <thread>
 #include <string>
@@ -293,7 +293,7 @@ UTEST(libstb_font_outline_tests, test_face_count_rejects_what_is_not_a_font) {
     const std::string junk = "this is not a font, nor a collection of fonts";
     ASSERT_THROWS(stb::font::face_count(std::vector<std::uint8_t>(junk.begin(), junk.end())), stb::decode_error);
     ASSERT_THROWS(stb::font::face_count(std::vector<std::uint8_t>()), stb::decode_error);
-    ASSERT_THROWS(stb::font::face_count(std::filesystem::path("/definitely/missing.ttc")), stb::io_error);
+    ASSERT_THROWS(stb::font::face_count(stb::path("/definitely/missing.ttc")), stb::io_error);
 }
 
 // The outlines are cached per glyph: a second ask, and asks from several threads at once, give the commands a fresh

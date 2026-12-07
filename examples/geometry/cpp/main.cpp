@@ -1,10 +1,9 @@
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     // A cat, so every flip and turn is easy to see.
     const stb::image img = stb::image::open("chelsea.png").thumbnail(240, 160);

@@ -73,7 +73,7 @@ image_info image_info::read_bytes(const void* data, std::size_t size) {
     return info;
 }
 
-image_info image_info::read_file(const std::filesystem::path& path) {
+image_info image_info::read_file(const stb::path& path) {
     const auto bytes = detail::read_file(path);
     return read_bytes(bytes.data(), bytes.size());
 }
@@ -125,14 +125,14 @@ image decode_with(const void* data, std::size_t size, std::optional<pixel_format
 
 image image::decode(const void* data, std::size_t size) { return decode_with(data, size, std::nullopt, false, false, default_max_decode_bytes); }
 
-image image::open(const std::filesystem::path& path) {
+image image::open(const stb::path& path) {
     const auto bytes = detail::read_file(path);
     return decode(bytes.data(), bytes.size());
 }
 
 loader::loader(const void* data, std::size_t size) : data_(data), size_(size) {}
 
-loader::loader(std::filesystem::path path) : path_(std::move(path)), from_file_(true) {}
+loader::loader(stb::path path) : path_(std::move(path)), from_file_(true) {}
 
 loader& loader::format(pixel_format f) & {
     (void)pixel_format_from_channels(channel_count(f));  // throws for an enum value that is not one of the four formats
@@ -191,24 +191,24 @@ std::vector<std::uint8_t> image::to_tga(bool rle) const {
 // Each is its to_* plus detail::write_file. Encoding happens first, so a
 // failure (bad argument, encode_error) never leaves a half-written file.
 
-void image::write_png(const std::filesystem::path& path, int compression) const {
+void image::write_png(const stb::path& path, int compression) const {
     detail::write_file(path, to_png(compression));
 }
 
-void image::write_jpg(const std::filesystem::path& path, int quality) const {
+void image::write_jpg(const stb::path& path, int quality) const {
     detail::write_file(path, to_jpg(quality));
 }
 
-void image::write_bmp(const std::filesystem::path& path) const { detail::write_file(path, to_bmp()); }
+void image::write_bmp(const stb::path& path) const { detail::write_file(path, to_bmp()); }
 
-void image::write_tga(const std::filesystem::path& path, bool rle) const {
+void image::write_tga(const stb::path& path, bool rle) const {
     detail::write_file(path, to_tga(rle));
 }
 
 // ------------------------------------------------------------------- write
 
-void image::write(const std::filesystem::path& path) const {
-    std::string ext = path.extension().string();
+void image::write(const stb::path& path) const {
+    std::string ext = path.suffix().str();
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == ".png") return write_png(path);

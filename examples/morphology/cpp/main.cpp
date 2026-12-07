@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -11,7 +10,7 @@ static long white(const stb::image& image) {
 }
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
     const stb::image mask(stb::threshold(camera, std::uint8_t(stb::otsu_threshold(camera))));
     mask.write("out/mask.png");

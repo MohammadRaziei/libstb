@@ -7,7 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <initializer_list>
 #include <limits>
 #include <memory>
@@ -110,7 +110,7 @@ struct STB_API image_info {
     // From encoded bytes. Throws: invalid_argument (null data), decode_error, limit_error.
     static image_info read_bytes(const void* data, std::size_t size);
     // From a file. Also throws io_error.
-    static image_info read_file(const std::filesystem::path& path);
+    static image_info read_file(const stb::path& path);
 };
 
 // The default of loader::max_bytes: refuse to decode anything whose output would exceed 512 MiB.
@@ -281,7 +281,7 @@ public:
     // With the defaults (the file's own format, upright as stored, 512 MiB limit); for anything else see `loader`.
     static image decode(const void* data, std::size_t size);
     // Also throws io_error.
-    static image open(const std::filesystem::path& path);
+    static image open(const stb::path& path);
 
     // --- encoding ---
     // to_*: the bytes of a whole file in that format. Throw invalid_argument
@@ -294,15 +294,15 @@ public:
 
     // write_*: the matching to_* plus writing the file (also throws io_error).
     // The file is written only after encoding succeeded.
-    void write_png(const std::filesystem::path& path, int compression = default_png_compression) const;
-    void write_jpg(const std::filesystem::path& path, int quality = default_jpg_quality) const;
-    void write_bmp(const std::filesystem::path& path) const;
-    void write_tga(const std::filesystem::path& path, bool rle = true) const;
+    void write_png(const stb::path& path, int compression = default_png_compression) const;
+    void write_jpg(const stb::path& path, int quality = default_jpg_quality) const;
+    void write_bmp(const stb::path& path) const;
+    void write_tga(const stb::path& path, bool rle = true) const;
 
     // The format comes from the extension (.png .jpg .jpeg .bmp .tga,
     // case-insensitive; invalid_argument for anything else), with default
     // settings. For other settings call write_* (or to_*) directly.
-    void write(const std::filesystem::path& path) const;
+    void write(const stb::path& path) const;
 
     // --- resizing (src/image/resize.cpp) ---
     // A new image of the given size; this one is not modified. `r` == nullptr
@@ -619,7 +619,7 @@ private:
 class STB_API loader {
 public:
     loader(const void* data, std::size_t size);
-    explicit loader(std::filesystem::path path);
+    explicit loader(stb::path path);
 
     // Convert to this format (default: keep the source's).
     loader& format(pixel_format f) &;
@@ -644,7 +644,7 @@ public:
 private:
     const void* data_ = nullptr;
     std::size_t size_ = 0;
-    std::filesystem::path path_;
+    stb::path path_;
     bool from_file_ = false;
     std::optional<pixel_format> format_;
     bool flip_ = false;

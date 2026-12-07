@@ -1,12 +1,11 @@
 #include <cstdint>
-#include <filesystem>
 #include <iostream>
 #include <string>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
 
     // A look-up table has one entry for every level, 0 to 255: the new value of each pixel that has that level.

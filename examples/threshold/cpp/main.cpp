@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
@@ -11,7 +10,7 @@ static long white(const stb::image& mask) {
 }
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
 
     // A fixed level: 255 above it, 0 at or below it.

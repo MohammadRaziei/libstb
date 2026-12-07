@@ -1,4 +1,3 @@
-#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -6,7 +5,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image img = stb::image::open("astronaut.png").thumbnail(256, 256);
     std::cout << std::fixed << std::setprecision(2);
 

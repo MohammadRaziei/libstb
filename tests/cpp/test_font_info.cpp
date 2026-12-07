@@ -1,5 +1,7 @@
 #include <algorithm>
-#include <filesystem>
+#include "stb/path.hpp"
+
+#include <filesystem>  // only to make the symbolic links of the last test
 #include <fstream>
 #include <string>
 #include <tuple>
@@ -29,7 +31,7 @@ const std::string e_acute = "\xC3\xA9";        // U+00E9
 }  // namespace
 
 UTEST(libstb_font_info_tests, test_every_face_of_a_collection_reports_its_own_name_and_style) {
-    const std::vector<stb::font_face_info> faces = stb::font::scan(std::filesystem::path(data("libstb-info.ttc")));
+    const std::vector<stb::font_face_info> faces = stb::font::scan(stb::path(data("libstb-info.ttc")));
     ASSERT_EQ(4u, faces.size());
     for (int i = 0; i < 4; ++i) ASSERT_EQ(i, faces[std::size_t(i)].index);
     ASSERT_STREQ("Info Sans", faces[0].family_name.c_str());
@@ -48,7 +50,7 @@ UTEST(libstb_font_info_tests, test_every_face_of_a_collection_reports_its_own_na
 
 UTEST(libstb_font_info_tests, test_every_face_reports_its_weight_and_width) {
     // OS/2 usWeightClass / usWidthClass; face 3 has no OS/2 table, so bold gives 700 and the width is normal.
-    const auto faces = stb::font::scan(std::filesystem::path(data("libstb-info.ttc")));
+    const auto faces = stb::font::scan(stb::path(data("libstb-info.ttc")));
     ASSERT_EQ(4u, faces.size());
     const int weight[4] = {400, 700, 300, 700};
     const int width[4] = {5, 4, 5, 5};
@@ -59,7 +61,7 @@ UTEST(libstb_font_info_tests, test_every_face_reports_its_weight_and_width) {
 }
 
 UTEST(libstb_font_info_tests, test_the_legacy_family_is_name_id_1_and_falls_back_to_the_family) {
-    const auto faces = stb::font::scan(std::filesystem::path(data("libstb-info.ttc")));
+    const auto faces = stb::font::scan(stb::path(data("libstb-info.ttc")));
     ASSERT_EQ(4u, faces.size());
     ASSERT_STREQ("Info Sans", faces[0].legacy_family_name.c_str());
     ASSERT_STREQ((std::string("Info Sans ") + grin).c_str(), faces[1].legacy_family_name.c_str());
@@ -69,7 +71,7 @@ UTEST(libstb_font_info_tests, test_the_legacy_family_is_name_id_1_and_falls_back
 }
 
 UTEST(libstb_font_info_tests, test_an_opened_face_agrees_with_scan) {
-    const auto faces = stb::font::scan(std::filesystem::path(data("libstb-info.ttc")));
+    const auto faces = stb::font::scan(stb::path(data("libstb-info.ttc")));
     for (const stb::font_face_info& info : faces) {
         const stb::font f = stb::font::open(data("libstb-info.ttc"), info.index);
         ASSERT_STREQ(info.family_name.c_str(), f.family_name().c_str());
@@ -85,7 +87,7 @@ UTEST(libstb_font_info_tests, test_scan_of_bytes_and_of_a_woff_file) {
     const auto bytes = stb::detail::read_file(data("libstb-info.ttc"));
     ASSERT_EQ(4u, stb::font::scan(bytes).size());
 
-    const auto woff = stb::font::scan(std::filesystem::path(data("libstb-info.woff")));
+    const auto woff = stb::font::scan(stb::path(data("libstb-info.woff")));
     ASSERT_EQ(1u, woff.size());
     ASSERT_EQ(0, woff[0].index);
     ASSERT_STREQ(("Info Sans " + grin).c_str(), woff[0].family_name.c_str());
@@ -96,7 +98,7 @@ UTEST(libstb_font_info_tests, test_scan_of_bytes_and_of_a_woff_file) {
 }
 
 UTEST(libstb_font_info_tests, test_a_plain_font_gives_one_entry_and_scan_rejects_what_is_not_a_font) {
-    const auto one = stb::font::scan(std::filesystem::path(data("libstb-test.ttf")));
+    const auto one = stb::font::scan(stb::path(data("libstb-test.ttf")));
     ASSERT_EQ(1u, one.size());
     ASSERT_STREQ("LibstbTest", one[0].family_name.c_str());
     ASSERT_FALSE(one[0].bold);
@@ -106,7 +108,7 @@ UTEST(libstb_font_info_tests, test_a_plain_font_gives_one_entry_and_scan_rejects
 
     ASSERT_THROWS(stb::font::scan(std::vector<std::uint8_t>{}), stb::decode_error);
     ASSERT_THROWS(stb::font::scan(std::vector<std::uint8_t>(64, 0x41)), stb::decode_error);
-    ASSERT_THROWS(stb::font::scan(std::filesystem::path(data("no-such-font.ttf"))), stb::io_error);
+    ASSERT_THROWS(stb::font::scan(stb::path(data("no-such-font.ttf"))), stb::io_error);
 }
 
 UTEST(libstb_font_info_tests, test_a_cut_off_file_gives_no_name_instead_of_reading_outside_it) {
@@ -124,8 +126,8 @@ UTEST(libstb_font_info_tests, test_a_cut_off_file_gives_no_name_instead_of_readi
 }
 
 UTEST(libstb_font_info_tests, test_the_sample_fonts_report_their_weight) {
-    const auto regular = stb::font::scan(std::filesystem::path(sample("Vazirmatn-Regular.ttf")));
-    const auto bold = stb::font::scan(std::filesystem::path(sample("Vazirmatn-Bold.ttf")));
+    const auto regular = stb::font::scan(stb::path(sample("Vazirmatn-Regular.ttf")));
+    const auto bold = stb::font::scan(stb::path(sample("Vazirmatn-Bold.ttf")));
     ASSERT_EQ(1u, regular.size());
     ASSERT_EQ(1u, bold.size());
     ASSERT_STREQ("Vazirmatn", regular[0].family_name.c_str());
@@ -141,8 +143,8 @@ UTEST(libstb_font_info_tests, test_the_sample_fonts_report_their_weight) {
 }
 
 UTEST(libstb_font_info_tests, test_dejavu_when_the_machine_has_it) {
-    const std::filesystem::path dir = "/usr/share/fonts/truetype/dejavu";
-    if (!std::filesystem::exists(dir / "DejaVuSans-BoldOblique.ttf")) return;  // not every machine has it
+    const stb::path dir = "/usr/share/fonts/truetype/dejavu";
+    if (!(dir / "DejaVuSans-BoldOblique.ttf").exists()) return;  // not every machine has it
     const auto plain = stb::font::open(dir / "DejaVuSans.ttf");
     const auto bold = stb::font::open(dir / "DejaVuSans-Bold.ttf");
     const auto oblique = stb::font::open(dir / "DejaVuSans-Oblique.ttf");
@@ -158,8 +160,8 @@ UTEST(libstb_font_info_tests, test_dejavu_when_the_machine_has_it) {
 }
 
 UTEST(libstb_font_info_tests, test_dejavu_styles_that_share_a_family_differ_in_weight_and_width) {
-    const std::filesystem::path dir = "/usr/share/fonts/truetype/dejavu";
-    if (!std::filesystem::exists(dir / "DejaVuSansCondensed-Bold.ttf")) return;  // not every machine has it
+    const stb::path dir = "/usr/share/fonts/truetype/dejavu";
+    if (!(dir / "DejaVuSansCondensed-Bold.ttf").exists()) return;  // not every machine has it
     const auto regular = stb::font::open(dir / "DejaVuSans.ttf");
     const auto light = stb::font::open(dir / "DejaVuSans-ExtraLight.ttf");
     const auto condensed_bold = stb::font::open(dir / "DejaVuSansCondensed-Bold.ttf");
@@ -177,11 +179,11 @@ UTEST(libstb_font_info_tests, test_dejavu_styles_that_share_a_family_differ_in_w
 }
 
 UTEST(libstb_font_info_tests, test_system_fonts_of_given_folders_lists_every_face_sorted) {
-    const auto all = stb::font::system_fonts({std::filesystem::path(LIBSTB_TEST_DATA_DIR)});
+    const auto all = stb::font::system_fonts({stb::path(LIBSTB_TEST_DATA_DIR)});
     // The folder holds libstb-info.ttc (4 faces), other fonts, and files that are not fonts (skipped).
     int info_faces = 0;
     for (const stb::system_font_info& f : all) {
-        if (f.path.filename() == "libstb-info.ttc") ++info_faces;
+        if (f.path.name() == "libstb-info.ttc") ++info_faces;
         ASSERT_FALSE(f.path.empty());
     }
     ASSERT_EQ(4, info_faces);
@@ -194,35 +196,34 @@ UTEST(libstb_font_info_tests, test_system_fonts_of_given_folders_lists_every_fac
         ASSERT_STREQ(f.family_name.c_str(), font.family_name().c_str());
     }
     // A folder that does not exist gives nothing, and the same folder twice gives each face once.
-    ASSERT_EQ(0u, stb::font::system_fonts({std::filesystem::path(data("no-such-folder"))}).size());
-    ASSERT_EQ(all.size(), stb::font::system_fonts({std::filesystem::path(LIBSTB_TEST_DATA_DIR), std::filesystem::path(LIBSTB_TEST_DATA_DIR)}).size());
+    ASSERT_EQ(0u, stb::font::system_fonts({stb::path(data("no-such-folder"))}).size());
+    ASSERT_EQ(all.size(), stb::font::system_fonts({stb::path(LIBSTB_TEST_DATA_DIR), stb::path(LIBSTB_TEST_DATA_DIR)}).size());
 }
 
 UTEST(libstb_font_info_tests, test_system_fonts_of_this_machine_does_not_throw) {
     const auto dirs = stb::font::system_font_dirs();
-    for (const auto& d : dirs) ASSERT_TRUE(std::filesystem::is_directory(d));
+    for (const auto& d : dirs) ASSERT_TRUE(d.is_dir());
     const auto all = stb::font::system_fonts();
     for (const auto& f : all) ASSERT_TRUE(f.index >= 0);
 }
 
 // system_fonts scans the files on several threads and puts the answers together in the order of the sorted paths.
 UTEST(libstb_font_info_tests, test_system_fonts_gives_the_same_list_on_one_thread_and_on_many) {
-    namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "libstb_system_fonts_threads_test";
-    fs::remove_all(dir);
-    fs::create_directories(dir / "nested");
+    const stb::path dir = stb::path::temp_dir() / "libstb_system_fonts_threads_test";
+    dir.rmtree();
+    (dir / "nested").mkdirs();
     const char* sources[] = {"libstb-info.ttc", "libstb-latin-test.ttf", "libstb-curves-test.ttf", "libstb-cff-test.otf", "libstb-info.woff"};
     for (int i = 0; i < 60; ++i) {
-        const fs::path to = (i % 3 == 0 ? dir / "nested" : dir) / ("copy" + std::to_string(i) + "-" + sources[i % 5]);
-        fs::copy_file(data(sources[i % 5]), to);
+        const stb::path to = (i % 3 == 0 ? dir / "nested" : dir) / ("copy" + std::to_string(i) + "-" + sources[i % 5]);
+        to.write_text(stb::path(data(sources[i % 5])).read_text());
     }
     {  // files that are named like fonts and are not: skipped, on every thread count
-        std::ofstream(dir / "broken.ttf") << "this is not a font";
-        std::ofstream(dir / "empty.otf");
+        (dir / "broken.ttf").write_text("this is not a font");
+        (dir / "empty.otf").write_text("");
     }
 
     const auto key = [](const stb::system_font_info& f) {
-        return std::make_tuple(f.path.string(), f.index, f.family_name, f.legacy_family_name, f.bold, f.italic, f.weight, f.width, f.weight_min, f.weight_max);
+        return std::make_tuple(f.path.str(), f.index, f.family_name, f.legacy_family_name, f.bold, f.italic, f.weight, f.width, f.weight_min, f.weight_max);
     };
     std::vector<stb::system_font_info> one, many;
     {
@@ -237,28 +238,28 @@ UTEST(libstb_font_info_tests, test_system_fonts_gives_the_same_list_on_one_threa
     ASSERT_EQ(one.size(), many.size());
     for (std::size_t i = 0; i < one.size(); ++i) ASSERT_TRUE(key(one[i]) == key(many[i]));
     ASSERT_TRUE(std::is_sorted(one.begin(), one.end(), [](const auto& a, const auto& b) { return std::make_pair(a.path, a.index) < std::make_pair(b.path, b.index); }));
-    for (const auto& f : one) ASSERT_TRUE(f.path.filename() != "broken.ttf" && f.path.filename() != "empty.otf");
-    fs::remove_all(dir);
+    for (const auto& f : one) ASSERT_TRUE(f.path.name() != "broken.ttf" && f.path.name() != "empty.otf");
+    dir.rmtree();
 }
 
 // A font reached through a link to its folder, or by a link to the file, is listed once, under its real path.
 UTEST(libstb_font_info_tests, test_a_font_reached_through_symbolic_links_is_listed_once_under_its_real_path) {
-    namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "libstb_system_fonts_links_test";
-    fs::remove_all(dir);
-    fs::create_directories(dir / "real");
-    fs::copy_file(data("libstb-latin-test.ttf"), dir / "real" / "a.ttf");
-    fs::copy_file(data("libstb-info.ttc"), dir / "real" / "b.ttc");
+    const stb::path dir = stb::path::temp_dir() / "libstb_system_fonts_links_test";
+    dir.rmtree();
+    (dir / "real").mkdirs();
+    (dir / "real" / "a.ttf").write_text(stb::path(data("libstb-latin-test.ttf")).read_text());
+    (dir / "real" / "b.ttc").write_text(stb::path(data("libstb-info.ttc")).read_text());
+    // stb::path cannot make links, so this test (and only this one) asks std::filesystem to
     std::error_code ec;
-    fs::create_directory_symlink(dir / "real", dir / "folder_link", ec);
+    std::filesystem::create_directory_symlink((dir / "real").str(), (dir / "folder_link").str(), ec);
     if (ec) return;  // links are not allowed here (Windows without the privilege)
-    fs::create_symlink(dir / "real" / "a.ttf", dir / "file_link.ttf", ec);
+    std::filesystem::create_symlink((dir / "real" / "a.ttf").str(), (dir / "file_link.ttf").str(), ec);
     if (ec) return;
 
     // the folder reached by three ways: itself, the link to it, and the folder that holds both
     const std::vector<stb::system_font_info> found = stb::font::system_fonts({dir, dir / "folder_link", dir / "real"});
-    const fs::path real = fs::weakly_canonical(dir / "real");
+    const stb::path real = (dir / "real").resolve();
     ASSERT_EQ(1u + 4u, found.size());  // a.ttf has one face and b.ttc four, each once
     for (const auto& f : found) ASSERT_TRUE(f.path == real / "a.ttf" || f.path == real / "b.ttc");
-    fs::remove_all(dir);
+    dir.rmtree();
 }

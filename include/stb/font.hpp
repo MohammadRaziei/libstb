@@ -8,7 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <memory>
 #include <string>
 #include <string_view>
@@ -190,7 +190,7 @@ struct font_axis {
 // A font face found on the system by font::system_fonts: where it is (open it with
 // font::open(path, index)) and what it calls itself.
 struct system_font_info : font_face_info {
-    std::filesystem::path path;
+    stb::path path;
 };
 
 // What a font's license (OS/2 fsType) allows when the font is put inside a document such as a PDF. A value that
@@ -240,7 +240,7 @@ public:
     // (a WOFF that would unpack to more than 512 MiB).
     static font from_memory(std::vector<std::uint8_t> data, int index = 0);
     // Also throws io_error / limit_error.
-    static font open(const std::filesystem::path& path, int index = 0);
+    static font open(const stb::path& path, int index = 0);
 
     // pixel_height is the height in pixels from the font's descent to its ascent (hhea ascent minus
     // descent, which is the em only in fonts where the two happen to be equal), in (0, max_pixel_height];
@@ -288,7 +288,7 @@ public:
     // face is usable, nor unpack a WOFF. Throws decode_error if the data is none of these (or is
     // WOFF2), io_error / limit_error for a path.
     static int face_count(const std::vector<std::uint8_t>& data);
-    static int face_count(const std::filesystem::path& path);
+    static int face_count(const stb::path& path);
 
     // ---- names and style: read from the tables name, OS/2 and head, so they cost nothing to open.
 
@@ -334,19 +334,19 @@ public:
     // decode_error if the data is none of .ttf / .otf / .ttc / .woff (or is WOFF2), io_error /
     // limit_error for a path.
     static std::vector<font_face_info> scan(const std::vector<std::uint8_t>& data);
-    static std::vector<font_face_info> scan(const std::filesystem::path& path);
+    static std::vector<font_face_info> scan(const stb::path& path);
 
     // The folders where the operating system keeps its fonts, the ones that exist: on Linux
     // /usr/share/fonts, /usr/local/share/fonts, the XDG data folders' fonts, ~/.fonts; on macOS
     // /System/Library/Fonts, /Library/Fonts, ~/Library/Fonts; on Windows %WINDIR%\Fonts and
     // %LOCALAPPDATA%\Microsoft\Windows\Fonts; on Android /system/fonts.
-    static std::vector<std::filesystem::path> system_font_dirs();
+    static std::vector<stb::path> system_font_dirs();
     // Every face of every font file (.ttf .otf .ttc .otc .woff, any case) under system_font_dirs(),
     // sorted by path and index. Files that cannot be read or are not fonts are skipped, so one
     // damaged file does not hide the others. The second form looks in the given folders instead
     // (subfolders too), for an application's own font folder.
     static std::vector<system_font_info> system_fonts();
-    static std::vector<system_font_info> system_fonts(const std::vector<std::filesystem::path>& dirs);
+    static std::vector<system_font_info> system_fonts(const std::vector<stb::path>& dirs);
 
     // Throws invalid_argument on malformed UTF-8.
     text_size measure(std::string_view utf8, float pixel_height) const;

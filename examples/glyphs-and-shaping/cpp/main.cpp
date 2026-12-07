@@ -1,5 +1,4 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <string_view>
 #include <utility>
@@ -33,13 +32,13 @@ static void draw_vector_text(stb::image& img, const stb::font& font, std::string
 }
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
 
     // The font's own grid, and what it holds.
     const stb::font_design_metrics d = font.design_metrics();
     std::cout << "units per em: " << d.units_per_em << "\n";
-    std::cout << "glyphs: " << font.glyph_count() << " faces: " << stb::font::face_count(std::filesystem::path("Vazirmatn-Regular.ttf")) << "\n";
+    std::cout << "glyphs: " << font.glyph_count() << " faces: " << stb::font::face_count(stb::path("Vazirmatn-Regular.ttf")) << "\n";
 
     // A character is a glyph index (0 is "no glyph"). Metrics and outlines are in font units, with y pointing up.
     const std::uint32_t a = font.glyph_index(U'A'), v = font.glyph_index(U'V');

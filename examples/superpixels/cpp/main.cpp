@@ -1,10 +1,9 @@
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image img = stb::image::open("astronaut.png").thumbnail(256, 256);
 
     // About 150 compact regions of similar color. The default method is SLICO.

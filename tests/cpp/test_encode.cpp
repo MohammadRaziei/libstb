@@ -1,6 +1,6 @@
 #include <atomic>
 #include <cmath>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <fstream>
 #include <string>
 #include <thread>
@@ -18,7 +18,7 @@ stb::image roundtrip(const std::vector<std::uint8_t>& bytes) {
     return stb::image::decode(bytes.data(), bytes.size());
 }
 
-std::filesystem::path tmp(const char* name) { return std::filesystem::temp_directory_path() / name; }
+stb::path tmp(const char* name) { return stb::path::temp_dir() / name; }
 
 }  // namespace
 
@@ -177,14 +177,14 @@ UTEST(libstb_encode_tests, test_write_matches_to_and_ignores_the_extension) {
     ASSERT_TRUE(same(src, stb::image::open(path)));
     src.write_jpg(path, 95);
     ASSERT_EQ(6, stb::image::open(path).width());
-    std::filesystem::remove(path);
+    path.unlink();
 }
 
 UTEST(libstb_encode_tests, test_write_with_a_bad_argument_writes_nothing) {
     const auto path = tmp("libstb_test_write_bad.jpg");
-    std::filesystem::remove(path);
+    path.unlink();
     ASSERT_THROWS(gradient(4, 4, 3).write_jpg(path, 0), std::invalid_argument);
-    ASSERT_FALSE(std::filesystem::exists(path));
+    ASSERT_FALSE(path.exists());
 }
 
 // ---- files: open, write, open again ----------------------------------------
@@ -203,7 +203,7 @@ stb::image ramp(int w, int h, int c) {
 
 // Opens `path` with `c` channels: BMP and JPEG files always hold RGB, so a gray image comes back
 // as three channels unless it is asked for as one.
-stb::image open_as(const std::filesystem::path& path, int c) {
+stb::image open_as(const stb::path& path, int c) {
     return stb::loader(path).format(testutil::fmt(c)).run();
 }
 
@@ -223,7 +223,7 @@ UTEST(libstb_encode_tests, test_lossless_files_round_trip_exactly_through_open_a
             const auto path = tmp((std::string("libstb_test_rt.") + ext).c_str());
             src.write(path);
             ASSERT_TRUE(same(src, open_as(path, c)));
-            std::filesystem::remove(path);
+            path.unlink();
         }
     }
 }
@@ -239,7 +239,7 @@ UTEST(libstb_encode_tests, test_a_file_loaded_and_written_in_every_lossless_form
         open_as(b, c).write(t);
         open_as(t, c).write(a);
         ASSERT_TRUE(same(src, open_as(a, c)));
-        for (const auto& p : {a, b, t}) std::filesystem::remove(p);
+        for (const auto& p : {a, b, t}) p.unlink();
     }
 }
 
@@ -256,7 +256,7 @@ UTEST(libstb_encode_tests, test_jpeg_file_round_trip_stays_close_and_keeps_the_c
         // a second generation is not much worse than the first
         first.write_jpg(path, 95);
         ASSERT_TRUE(mean_abs_diff(first, open_as(path, c)) < 2.0);
-        std::filesystem::remove(path);
+        path.unlink();
     }
 }
 
@@ -269,7 +269,7 @@ UTEST(libstb_encode_tests, test_jpeg_drops_the_alpha_channel_and_the_file_loads_
         ASSERT_EQ(32, back.width());
         ASSERT_EQ(c - 1, back.channels());
         ASSERT_TRUE(mean_abs_diff(src.convert(testutil::fmt(c - 1)), back) < 3.0);
-        std::filesystem::remove(path);
+        path.unlink();
     }
 }
 
@@ -277,7 +277,7 @@ UTEST(libstb_encode_tests, test_a_loaded_ppm_file_is_written_as_png_and_comes_ba
     const auto ppm_path = tmp("libstb_test_rt.ppm");
     {
         const std::string data = testutil::red_over_green();
-        std::ofstream(ppm_path, std::ios::binary).write(data.data(), std::streamsize(data.size()));
+        std::ofstream(ppm_path.native(), std::ios::binary).write(data.data(), std::streamsize(data.size()));
     }
     const stb::image loaded = stb::image::open(ppm_path);
     ASSERT_EQ(1, loaded.width());
@@ -287,8 +287,8 @@ UTEST(libstb_encode_tests, test_a_loaded_ppm_file_is_written_as_png_and_comes_ba
     ASSERT_TRUE(same(loaded, stb::image::open(png_path)));
     ASSERT_EQ(255, int(loaded(0, 0, 0)));  // red on top
     ASSERT_EQ(255, int(loaded(0, 1, 1)));  // green below
-    std::filesystem::remove(ppm_path);
-    std::filesystem::remove(png_path);
+    ppm_path.unlink();
+    png_path.unlink();
 }
 
 // ---- write ----------------------------------------------------------------
@@ -298,7 +298,7 @@ UTEST(libstb_encode_tests, test_write_by_extension_and_open_back) {
     const stb::image src = gradient(10, 10, 4);
     src.write(path);
     ASSERT_TRUE(same(src, stb::image::open(path)));
-    std::filesystem::remove(path);
+    path.unlink();
 }
 
 UTEST(libstb_encode_tests, test_write_picks_the_format_case_insensitively) {
@@ -307,22 +307,22 @@ UTEST(libstb_encode_tests, test_write_picks_the_format_case_insensitively) {
         const auto path = tmp(name);
         src.write(path);
         ASSERT_TRUE(same(src, stb::image::open(path)));  // lossless => the right format was chosen
-        std::filesystem::remove(path);
+        path.unlink();
     }
     for (const char* name : {"libstb_test_a.jpg", "libstb_test_a.JPEG"}) {
         const auto path = tmp(name);
         src.write(path);
         ASSERT_EQ(8, stb::image::open(path).width());
         ASSERT_FALSE(same(stb::image::open(path), src));  // lossy => it really is a JPEG
-        std::filesystem::remove(path);
+        path.unlink();
     }
 }
 
 UTEST(libstb_encode_tests, test_write_with_unknown_extension_writes_nothing) {
     const auto path = tmp("libstb_test_save.gif");
-    std::filesystem::remove(path);
+    path.unlink();
     ASSERT_THROWS(gradient(4, 4, 3).write(path), std::invalid_argument);
-    ASSERT_FALSE(std::filesystem::exists(path));
+    ASSERT_FALSE(path.exists());
     ASSERT_THROWS(gradient(4, 4, 3).write(tmp("libstb_noext")), std::invalid_argument);
 }
 

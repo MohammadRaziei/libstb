@@ -1,11 +1,10 @@
-#include <filesystem>
 #include <iostream>
 #include <vector>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     // A phone held sideways stores the picture turned and writes a tag that says how to turn it back.
     const stb::image_info info = stb::image_info::read_file("sideways.jpg");

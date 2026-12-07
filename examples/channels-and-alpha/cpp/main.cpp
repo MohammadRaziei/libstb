@@ -1,11 +1,10 @@
-#include <filesystem>
 #include <iostream>
 #include <vector>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     const stb::image badge = stb::image::open("badge.png");  // RGBA: a disc with a soft, transparent rim
     const stb::image photo = stb::image::open("chelsea.png");  // RGB

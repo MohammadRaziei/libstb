@@ -1,4 +1,4 @@
-#include <nanobind/stl/filesystem.h>
+#include "path_caster.hpp"
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
@@ -129,7 +129,7 @@ void bind_font(nb::module_& m) {
         // (that read plus the copy into the C++ buffer is what made open() slow).
         .def_static(
             "open",
-            [](const std::filesystem::path& path, int index) { return font::open(path, index); },
+            [](const stb::path& path, int index) { return font::open(path, index); },
             "path"_a, "index"_a = 0, nb::call_guard<nb::gil_scoped_release>())
         .def_static(
             "from_bytes",
@@ -167,7 +167,7 @@ void bind_font(nb::module_& m) {
         // ---- glyph-index API (stb::font): outlines and metrics in font units, y up ----
         .def_static(
             "face_count",
-            [](const std::filesystem::path& path) { return font::face_count(path); }, "path"_a,
+            [](const stb::path& path) { return font::face_count(path); }, "path"_a,
             nb::call_guard<nb::gil_scoped_release>())
         .def_static(
             "face_count_bytes",
@@ -195,7 +195,7 @@ void bind_font(nb::module_& m) {
         .def("with_weight", [](const font& f, int weight) { return f.with_weight(weight); }, "weight"_a)
         .def_static(
             "scan",
-            [](const std::filesystem::path& path) { return face_tuples(font::scan(path)); }, "path"_a,
+            [](const stb::path& path) { return face_tuples(font::scan(path)); }, "path"_a,
             nb::call_guard<nb::gil_scoped_release>())
         .def_static(
             "scan_bytes",
@@ -207,9 +207,9 @@ void bind_font(nb::module_& m) {
         .def_static("system_font_dirs", [] { return font::system_font_dirs(); })
         .def_static(
             "system_fonts",
-            [](const std::optional<std::vector<std::filesystem::path>>& dirs) {
+            [](const std::optional<std::vector<stb::path>>& dirs) {
                 const auto found = dirs ? font::system_fonts(*dirs) : font::system_fonts();
-                std::vector<std::tuple<std::filesystem::path, int, std::string, bool, bool, int, int, std::string, int, int>> out;
+                std::vector<std::tuple<stb::path, int, std::string, bool, bool, int, int, std::string, int, int>> out;
                 out.reserve(found.size());
                 for (const auto& f : found) out.emplace_back(f.path, f.index, f.family_name, f.bold, f.italic, f.weight, f.width, f.legacy_family_name, f.weight_min, f.weight_max);
                 return out;

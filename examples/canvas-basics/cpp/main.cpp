@@ -1,10 +1,9 @@
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image photo = stb::image::open("astronaut.png");
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
 

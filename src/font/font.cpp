@@ -5,7 +5,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <memory>
 #include <map>
 #include <mutex>
@@ -76,7 +76,7 @@ struct font_bytes {
     // microseconds, and only the pages the font reader actually touches are paged in.
     // Returns false (caller falls back to reading) on any problem, including the
     // empty / over-2-GiB files read_file reports a proper error for.
-    bool map_file(const std::filesystem::path& path) {
+    bool map_file(const stb::path& path) {
         const int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0) return false;
         struct stat st;
@@ -294,7 +294,7 @@ font font::from_memory(std::vector<std::uint8_t> data, int index) {
     return font(std::move(p));
 }
 
-font font::open(const std::filesystem::path& path, int index) {
+font font::open(const stb::path& path, int index) {
     if (index < 0) throw std::invalid_argument("font index must be >= 0");
     auto p = std::make_shared<impl>();
     p->index = index;
@@ -479,7 +479,7 @@ int font::face_count(const std::vector<std::uint8_t>& data) {
     return n;
 }
 
-int font::face_count(const std::filesystem::path& path) { return face_count(detail::read_file(path)); }
+int font::face_count(const stb::path& path) { return face_count(detail::read_file(path)); }
 
 // ---------------------------------------------------------------- names and style
 
@@ -562,7 +562,7 @@ std::vector<font_face_info> font::scan(const std::vector<std::uint8_t>& data) {
     return scan_view(data.data(), data.size());
 }
 
-std::vector<font_face_info> font::scan(const std::filesystem::path& path) {
+std::vector<font_face_info> font::scan(const stb::path& path) {
     font_bytes bytes;
 #ifdef STB_FONT_HAVE_MMAP
     if (!bytes.map_file(path))
@@ -575,31 +575,54 @@ std::vector<font_face_info> font::scan(const std::filesystem::path& path) {
 
 namespace {
 
-bool is_font_file(const std::filesystem::path& p) {
-    std::string ext = p.extension().string();
+bool is_font_file(const stb::path& p) {
+    std::string ext = p.suffix().str();
     for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
     return ext == ".ttf" || ext == ".otf" || ext == ".ttc" || ext == ".otc" || ext == ".woff";
 }
 
-void add_dir_if_exists(std::vector<std::filesystem::path>& dirs, const std::filesystem::path& dir) {
-    std::error_code ec;
-    if (!dir.empty() && std::filesystem::is_directory(dir, ec)) dirs.push_back(dir);
+void add_dir_if_exists(std::vector<stb::path>& dirs, const stb::path& dir) {
+    if (!dir.empty() && dir.is_dir()) dirs.push_back(dir);
+}
+
+constexpr int max_depth = 8;  // symbolic links to folders are followed: this stops a loop
+
+// Every font file below `dir` (sorted by the set, and a file found through two folders is read once).
+// The real path of a file is the real path of its folder and its name, unless the file is itself a link. The folder is
+// resolved once for all its files: resolving each file read a link for every component of its path, and a few thousand
+// font files made that most of the system calls of the walk.
+void collect_font_files(const stb::path& dir, int depth, std::set<stb::path>& files) {
+    std::vector<stb::path> entries;
+    if (!dir.iterdir(entries)) return;  // an unreadable folder contributes nothing
+    stb::path real_dir = dir.resolve();
+    if (real_dir.empty()) real_dir = dir;
+    for (const stb::path& entry : entries) {
+        stb::path::status st = entry.lstat();
+        const bool link = st.link;
+        if (link) st = entry.stat();  // symbolic links are followed
+        if (st.type == stb::path::kind::directory) {
+            if (depth < max_depth) collect_font_files(entry, depth + 1, files);
+        } else if (st.type == stb::path::kind::file && is_font_file(entry)) {
+            stb::path key = link ? entry.resolve() : real_dir / entry.name();
+            files.insert(key.empty() ? entry : key);
+        }
+    }
 }
 
 }  // namespace
 
-std::vector<std::filesystem::path> font::system_font_dirs() {
-    std::vector<std::filesystem::path> dirs;
+std::vector<stb::path> font::system_font_dirs() {
+    std::vector<stb::path> dirs;
 #if defined(_WIN32)
     const std::string windir = env("WINDIR", env("SystemRoot", "C:\\Windows").c_str());
-    add_dir_if_exists(dirs, std::filesystem::path(windir) / "Fonts");
+    add_dir_if_exists(dirs, stb::path(windir) / "Fonts");
     const std::string local = env("LOCALAPPDATA", "");
-    if (!local.empty()) add_dir_if_exists(dirs, std::filesystem::path(local) / "Microsoft" / "Windows" / "Fonts");
+    if (!local.empty()) add_dir_if_exists(dirs, stb::path(local) / "Microsoft" / "Windows" / "Fonts");
 #elif defined(__APPLE__)
     add_dir_if_exists(dirs, "/System/Library/Fonts");
     add_dir_if_exists(dirs, "/Library/Fonts");
     const std::string home = env("HOME", "");
-    if (!home.empty()) add_dir_if_exists(dirs, std::filesystem::path(home) / "Library" / "Fonts");
+    if (!home.empty()) add_dir_if_exists(dirs, stb::path(home) / "Library" / "Fonts");
 #elif defined(__ANDROID__)
     add_dir_if_exists(dirs, "/system/fonts");
     add_dir_if_exists(dirs, "/product/fonts");
@@ -611,64 +634,34 @@ std::vector<std::filesystem::path> font::system_font_dirs() {
     for (std::size_t start = 0; start <= data_dirs.size();) {
         std::size_t end = data_dirs.find(':', start);
         if (end == std::string::npos) end = data_dirs.size();
-        if (end > start) add_dir_if_exists(dirs, std::filesystem::path(data_dirs.substr(start, end - start)) / "fonts");
+        if (end > start) add_dir_if_exists(dirs, stb::path(data_dirs.substr(start, end - start)) / "fonts");
         start = end + 1;
     }
     const std::string home = env("HOME", "");
     std::string data_home = env("XDG_DATA_HOME", "");
     if (data_home.empty() && !home.empty()) data_home = home + "/.local/share";
-    if (!data_home.empty()) add_dir_if_exists(dirs, std::filesystem::path(data_home) / "fonts");
-    if (!home.empty()) add_dir_if_exists(dirs, std::filesystem::path(home) / ".fonts");
+    if (!data_home.empty()) add_dir_if_exists(dirs, stb::path(data_home) / "fonts");
+    if (!home.empty()) add_dir_if_exists(dirs, stb::path(home) / ".fonts");
 #endif
     // The same folder can come from two sources (XDG_DATA_DIRS usually lists /usr/share).
-    std::vector<std::filesystem::path> unique;
-    std::set<std::filesystem::path> seen;
+    std::vector<stb::path> unique;
+    std::set<stb::path> seen;
     for (auto& d : dirs) {
-        std::error_code ec;
-        std::filesystem::path key = std::filesystem::weakly_canonical(d, ec);
-        if (ec) key = d;
-        if (seen.insert(key).second) unique.push_back(std::move(d));
+        const stb::path key = d.resolve();
+        if (seen.insert(key.empty() ? d : key).second) unique.push_back(std::move(d));
     }
     return unique;
 }
 
 std::vector<system_font_info> font::system_fonts() { return system_fonts(system_font_dirs()); }
 
-std::vector<system_font_info> font::system_fonts(const std::vector<std::filesystem::path>& dirs) {
-    namespace fs = std::filesystem;
-    constexpr int max_depth = 8;  // symbolic links to folders are followed: this stops a loop
-    std::set<fs::path> files;     // sorted, and a file found through two folders is read once
-    // The real path of a file is the real path of its folder and its name, unless the file is itself a link. The folder is
-    // resolved once, not for each of its files: weakly_canonical reads a link for every component of the path, and a few
-    // thousand font files made it most of the system calls of the walk.
-    std::map<fs::path, fs::path> real_dirs;
-    const auto real_path_of = [&](const fs::directory_entry& entry) {
-        std::error_code ec;
-        if (entry.is_symlink(ec)) {
-            fs::path key = fs::weakly_canonical(entry.path(), ec);
-            return ec ? entry.path() : key;
-        }
-        const fs::path folder = entry.path().parent_path();
-        auto found = real_dirs.find(folder);
-        if (found == real_dirs.end()) {
-            fs::path key = fs::weakly_canonical(folder, ec);
-            found = real_dirs.emplace(folder, ec ? folder : std::move(key)).first;
-        }
-        return found->second / entry.path().filename();
-    };
-    for (const fs::path& dir : dirs) {
-        std::error_code ec;
-        fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied | fs::directory_options::follow_directory_symlink, ec);
-        for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            if (it.depth() >= max_depth) it.disable_recursion_pending();
-            std::error_code type_ec;
-            if (it->is_regular_file(type_ec) && is_font_file(it->path())) files.insert(real_path_of(*it));
-        }
-    }
+std::vector<system_font_info> font::system_fonts(const std::vector<stb::path>& dirs) {
+    std::set<stb::path> files;
+    for (const stb::path& dir : dirs) collect_font_files(dir, 0, files);
     // A machine with a few thousand font files spends most of its time here, one file after the other (each is mapped and its
     // name tables read): the files are independent, so they are scanned on as many threads as stb::thread_count() and the size
     // of the job allow, and put together in the order of the sorted paths, as the single thread did.
-    const std::vector<fs::path> list(files.begin(), files.end());
+    const std::vector<stb::path> list(files.begin(), files.end());
     std::vector<std::vector<font_face_info>> scanned(list.size());
     std::vector<char> unreadable(list.size(), 0);
     constexpr double scan_ns_per_file = 10000.0;  // a floor of what one core was measured to do: map a file and read its names

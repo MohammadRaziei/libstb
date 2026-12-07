@@ -1,5 +1,4 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -7,7 +6,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::font font = stb::font::open("Vazirmatn-Variable.ttf");
 
     // A variable font is one file with design axes. This one has a single axis, the weight.

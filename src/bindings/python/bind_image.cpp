@@ -1,5 +1,5 @@
 #include <nanobind/ndarray.h>
-#include <nanobind/stl/filesystem.h>
+#include "path_caster.hpp"
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -215,8 +215,8 @@ Loader&& apply_settings(Loader&& l, nb::handle format, bool flip, std::size_t ma
 }
 
 // A file path given as str or os.PathLike. Needs the GIL.
-std::filesystem::path path_of(nb::handle source) {
-    std::filesystem::path p;
+stb::path path_of(nb::handle source) {
+    stb::path p;
     if (!nb::try_cast(source, p, /*convert=*/true))
         throw nb::type_error("source must be a path (str or os.PathLike)");
     return p;
@@ -228,7 +228,7 @@ std::filesystem::path path_of(nb::handle source) {
 struct py_loader {
     std::optional<bytes_in> bytes;
     stb::loader ld;
-    explicit py_loader(std::filesystem::path path) : ld(std::move(path)) {}
+    explicit py_loader(stb::path path) : ld(std::move(path)) {}
     explicit py_loader(bytes_in b) : bytes(std::move(b)), ld(bytes->data(), bytes->size()) {}
 };
 
@@ -418,7 +418,7 @@ void bind_image(nb::module_& m) {
         "data"_a);
     m.def(
         "info_file",
-        [](const std::filesystem::path& path) {
+        [](const stb::path& path) {
             stb::image_info i;
             {
                 nb::gil_scoped_release unlock;

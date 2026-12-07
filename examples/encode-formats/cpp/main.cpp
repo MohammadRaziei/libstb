@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -7,7 +6,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image img = stb::image::open("chelsea.png");
 
     // to_* returns the bytes of a file; each format has its own setting.

@@ -1,11 +1,10 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
     const float size = 32.f;  // the pixel height of the text

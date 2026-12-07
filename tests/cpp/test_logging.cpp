@@ -1,7 +1,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -34,12 +34,12 @@ lg::callback_handler into(collector& c) {
     });
 }
 
-std::filesystem::path tmp(const char* name) { return std::filesystem::temp_directory_path() / name; }
+stb::path tmp(const char* name) { return stb::path::temp_dir() / name; }
 
 // The file as text: a file_handler writes native line ends (CRLF on Windows, as Python's FileHandler does), and
 // reading in text mode gives them back as "\n".
-std::string slurp(const std::filesystem::path& p) {
-    std::ifstream f(p);
+std::string slurp(const stb::path& p) {
+    std::ifstream f(p.native());
     std::ostringstream s;
     s << f.rdbuf();
     return s.str();
@@ -310,7 +310,7 @@ UTEST(libstb_logging_tests, test_stream_handler_writes_a_line_and_colors_only_wh
 
 UTEST(libstb_logging_tests, test_file_handler_appends_truncates_and_reports_an_unopenable_file) {
     const auto path = tmp("libstb_test_logging.log");
-    std::filesystem::remove(path);
+    path.unlink();
     lg::logger& log = lg::get_logger("test.logging.file");
     log.set_level(lg::level::info);
     log.set_propagate(false);
@@ -340,7 +340,7 @@ UTEST(libstb_logging_tests, test_file_handler_appends_truncates_and_reports_an_u
 
     log.set_propagate(true);
     log.set_level(lg::level::notset);
-    std::filesystem::remove(path);
+    path.unlink();
 }
 
 UTEST(libstb_logging_tests, test_callback_handler_gets_the_whole_record) {

@@ -1,11 +1,10 @@
 #include <algorithm>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
 
     // A mask, with the specks removed.

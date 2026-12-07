@@ -1,10 +1,9 @@
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     // The header alone: the size and the channels, with no pixel decoded.
     for (const char* name : {"camera.png", "astronaut.png", "badge.png", "rocket.jpg"}) {

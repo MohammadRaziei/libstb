@@ -29,7 +29,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
-#include <filesystem>
+#include "stb/path.hpp"
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -156,7 +156,7 @@ private:
 // Throws stb::io_error when the file cannot be opened.
 class STB_API file_handler : public handler {
 public:
-    explicit file_handler(const std::filesystem::path& path, bool append = true);
+    explicit file_handler(const stb::path& path, bool append = true);
 
 protected:
     void emit(const record& r) override;

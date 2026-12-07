@@ -1,5 +1,4 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <utility>
 
@@ -10,7 +9,7 @@ static void print_box(const char* what, const stb::outline_bounds& b) {
 }
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
 
     // A matrix is built by calls that each apply to a point first; read the chain from the bottom up.
     const stb::matrix m = stb::matrix().translate(100, 50).rotate(0.5f).scale(2, 2);

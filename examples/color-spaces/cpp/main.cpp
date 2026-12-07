@@ -1,4 +1,3 @@
-#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <vector>
@@ -6,7 +5,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image img = stb::image::open("astronaut.png").thumbnail(256, 256);
 
     // The channels of the result are (H, S, V), each from 0 to 255 in 8 bits.

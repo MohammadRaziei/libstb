@@ -1,11 +1,10 @@
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image img = stb::image::open("chelsea.png");
     const float w = float(img.width()), h = float(img.height());
 

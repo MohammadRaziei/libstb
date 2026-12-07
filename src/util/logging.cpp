@@ -326,9 +326,9 @@ void stream_handler::do_flush() {
     if (file_) std::fflush(file_);
 }
 
-file_handler::file_handler(const std::filesystem::path& path, bool append)
-    : out_(path, append ? (std::ios::out | std::ios::app) : (std::ios::out | std::ios::trunc)) {
-    if (!out_) throw io_error("cannot open the log file " + path.u8string(), errno);
+file_handler::file_handler(const stb::path& path, bool append)
+    : out_(path.native(), append ? (std::ios::out | std::ios::app) : (std::ios::out | std::ios::trunc)) {
+    if (!out_) throw io_error("cannot open the log file " + path.str(), errno);
 }
 
 void file_handler::emit(const record& r) {

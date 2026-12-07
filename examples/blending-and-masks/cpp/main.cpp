@@ -1,4 +1,3 @@
-#include <filesystem>
 #include <iostream>
 #include <utility>
 #include <vector>
@@ -6,7 +5,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image photo = stb::image::open("chelsea.png");
     const stb::image badge = stb::image::open("badge.png");
 

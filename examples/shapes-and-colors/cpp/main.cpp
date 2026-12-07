@@ -1,4 +1,3 @@
-#include <filesystem>
 #include <iostream>
 #include <utility>
 #include <vector>
@@ -6,7 +5,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
 
     // A flat background of 512 x 300 pixels.

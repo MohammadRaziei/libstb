@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -11,7 +10,7 @@ static long mean(const stb::image& img) { return long(img.mean()); }
 static const char* same(const stb::image& a, const stb::image& b) { return a.equal(b) ? "yes" : "no"; }
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
     camera.write("out/original.png");
 

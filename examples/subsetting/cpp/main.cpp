@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -8,7 +7,7 @@
 #include "stb.h"
 
 int main() {
-    std::filesystem::create_directories("out");
+    stb::path("out").mkdirs();
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
 
     // What the license says about putting the font inside a document, such as a PDF.

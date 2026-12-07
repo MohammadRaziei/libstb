@@ -1,14 +1,12 @@
-#include <filesystem>
 #include <iostream>
 #include <string>
 
 #include "stb.h"
 
-namespace fs = std::filesystem;
 
 int main() {
-    const fs::path out = "out";
-    fs::create_directories(out);
+    const stb::path out = "out";
+    out.mkdirs();
 
     const stb::image img = stb::image::open("astronaut.png");
     std::cout << img.width() << "x" << img.height() << "\n";
