@@ -273,8 +273,8 @@ public:
     fake_system() {
         stb::path made = stb::path::temp_dir() / "libstb_font_cache_test";
         made.rmtree();
-        (made / "share" / "fonts").mkdirs();
-        (made / "home").mkdirs();
+        (made / "share" / "fonts").mkdirs();                // where the fonts are on Linux and the like
+        (made / "home" / "Library" / "Fonts").mkdirs();     // and on macOS: only the folder the platform looks in is listed
         root = made.resolve();
         for (const char* name : {"XDG_DATA_DIRS", "XDG_DATA_HOME", "XDG_CACHE_HOME", "HOME"}) {
             const char* old = std::getenv(name);
@@ -300,13 +300,19 @@ public:
         s.directory = root / "cache";
         stb::font::set_cache_settings(s);
     }
-    stb::path font(const std::string& name) const { return root / "share" / "fonts" / name; }
+    // our font folder, as the library itself finds it through the fake HOME / XDG_DATA_DIRS (so no platform table here)
+    stb::path fonts_dir() const {
+        for (const stb::path& d : stb::font::system_font_dirs())
+            if (d.is_relative_to(root)) return d;
+        return {};
+    }
+    stb::path font(const std::string& name) const { return fonts_dir() / name; }
     void add(const std::string& name, const char* source) const { font(name).write_text(stb::path(data(source)).read_text()); }
     // what system_fonts() finds in our folder (the real fonts of the machine are in the list too)
     std::vector<std::string> found() const {
         std::vector<std::string> out;
         for (const auto& f : stb::font::system_fonts())
-            if (f.path.is_relative_to(root / "share")) out.push_back(f.path.name().str() + "#" + std::to_string(f.index) + " " + f.family_name);
+            if (f.path.is_relative_to(root)) out.push_back(f.path.name().str() + "#" + std::to_string(f.index) + " " + f.family_name);
         return out;
     }
     stb::path index() const { return root / "cache" / "fonts.index"; }
@@ -392,7 +398,7 @@ UTEST(libstb_font_cache_tests, test_off_writes_nothing_and_a_folder_of_the_progr
     ASSERT_FALSE(sys.index().exists());
 
     sys.use_cache(true);
-    ASSERT_EQ(1u, stb::font::system_fonts({sys.root / "share" / "fonts"}).size());
+    ASSERT_EQ(1u, stb::font::system_fonts({sys.fonts_dir()}).size());
     ASSERT_FALSE(sys.index().exists());
 }
 
@@ -407,10 +413,14 @@ UTEST(libstb_font_cache_tests, test_settings_round_trip_and_the_default_folder) 
     ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "elsewhere" / "fonts.index").str());
 
     stb::font::set_cache_settings(stb::font_cache_settings{});  // the folder of the platform
+#ifdef __APPLE__
+    ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "home" / "Library" / "Caches" / "libstb" / "fonts.index").str());
+#else
     ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "home" / ".cache" / "libstb" / "fonts.index").str());
     setenv("XDG_CACHE_HOME", (sys.root / "xdg").c_str(), 1);
     ASSERT_TRUE(stb::font::cache_file().str() == (sys.root / "xdg" / "libstb" / "fonts.index").str());
     unsetenv("XDG_CACHE_HOME");
+#endif
     unsetenv("HOME");
     ASSERT_TRUE(stb::font::cache_file().empty());  // nowhere to put it: the cache is simply not used
     ASSERT_TRUE(stb::font::clear_cache());
