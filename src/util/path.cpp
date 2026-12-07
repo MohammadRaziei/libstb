@@ -55,21 +55,59 @@ long long unix_seconds(const FILETIME& ft, long& nsec) {
     return static_cast<long long>(since_unix / 10000000ULL);
 }
 
+// The status of what the attributes describe; a link's own attributes when they come from lstat().
+path::status status_of(DWORD attributes, DWORD size_high, DWORD size_low, const FILETIME& written) {
+    path::status out;
+    out.type = (attributes & FILE_ATTRIBUTE_DIRECTORY) ? path::kind::directory : path::kind::file;
+    out.size = static_cast<long long>((static_cast<unsigned long long>(size_high) << 32) | size_low);
+    out.mtime = unix_seconds(written, out.mtime_nsec);
+    return out;
+}
+
+// A symbolic link or a junction is a link; the other reparse points (a cloud placeholder, a deduplicated file) are files and folders like the rest.
+bool is_link_tag(DWORD tag) { return tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT; }
+
 } // namespace
 
 std::wstring path::native() const { return widen(text_); }
 
+// GetFileAttributesEx describes a link itself, so a link has to be opened to learn what it points to.
 path::status path::stat() const {
-    status out;
     WIN32_FILE_ATTRIBUTE_DATA data;
-    if (!GetFileAttributesExW(native().c_str(), GetFileExInfoStandard, &data)) return out;
-    out.type = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? kind::directory : kind::file;
-    out.size = static_cast<long long>((static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow);
-    out.mtime = unix_seconds(data.ftLastWriteTime, out.mtime_nsec);
-    return out;
+    if (!GetFileAttributesExW(native().c_str(), GetFileExInfoStandard, &data)) return status();
+    if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+        const HANDLE h = CreateFileW(native().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                     FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            BY_HANDLE_FILE_INFORMATION info;
+            const bool got = GetFileInformationByHandle(h, &info) != 0;
+            CloseHandle(h);
+            if (got) return status_of(info.dwFileAttributes, info.nFileSizeHigh, info.nFileSizeLow, info.ftLastWriteTime);
+        } else {
+            const DWORD err = GetLastError();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND || err == ERROR_CANT_RESOLVE_FILENAME) return status(); // a link to nothing
+        }
+    }
+    return status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
 }
 
-path::status path::lstat() const { return stat(); }
+path::status path::lstat() const {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(native().c_str(), GetFileExInfoStandard, &data)) return status();
+    status out = status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
+    if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+        WIN32_FIND_DATAW found; // the kind of reparse point is in dwReserved0, and only a directory listing gives it
+        const HANDLE h = FindFirstFileW(native().c_str(), &found);
+        if (h != INVALID_HANDLE_VALUE) {
+            FindClose(h);
+            if (is_link_tag(found.dwReserved0)) {
+                out.link = true;
+                out.type = kind::other; // what the link is, is stat()'s answer
+            }
+        }
+    }
+    return out;
+}
 
 path path::temp_dir() {
     const DWORD n = GetTempPathW(0, nullptr);
@@ -124,6 +162,15 @@ bool path::iterdir(std::vector<path>& entries) const {
 bool path::mkdir() const { return CreateDirectoryW(native().c_str(), nullptr) != 0; }
 bool path::rmdir() const { return RemoveDirectoryW(native().c_str()) != 0; }
 bool path::unlink() const { return DeleteFileW(native().c_str()) != 0; }
+
+// A Windows link is made for a folder or for a file, so what the target is decides; Windows does not follow a link whose target is written with '/'.
+bool path::symlink_to(const path& target) const {
+    std::wstring wide = target.native();
+    for (auto& c : wide) if (c == L'/') c = L'\\';
+    const path where = target.is_absolute() ? target : parent() / target;
+    const DWORD flags = (where.stat().type == kind::directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0) | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+    return CreateSymbolicLinkW(native().c_str(), wide.c_str(), flags) != 0;
+}
 
 bool path::rmtree() const {
     const std::wstring wide = native();
@@ -226,6 +273,7 @@ bool path::iterdir(std::vector<path>& entries) const {
 bool path::mkdir() const { return ::mkdir(text_.c_str(), 0777) == 0; }
 bool path::rmdir() const { return ::rmdir(text_.c_str()) == 0; }
 bool path::unlink() const { return ::unlink(text_.c_str()) == 0; }
+bool path::symlink_to(const path& target) const { return ::symlink(target.c_str(), text_.c_str()) == 0; }
 
 bool path::rmtree() const {
     const status st = lstat();

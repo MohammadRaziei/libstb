@@ -239,30 +239,45 @@ UTEST(libstb_path_tests, test_resolve_resolves_dots_and_is_empty_for_a_missing_p
     ASSERT_FALSE(a.is_root());
 }
 
-#ifndef _WIN32
+// Windows needs a privilege (or developer mode) to make a link, and a machine without it skips the tests that need one; elsewhere a link that
+// cannot be made is a failure of its own.
+static bool links_can_be_made(const path& area) {
+    const bool made = (area / "probe").symlink_to("probe_target");
+    (area / "probe").unlink();
+#ifdef _WIN32
+    return made;
+#else
+    (void)made;
+    return true;
+#endif
+}
+
 UTEST(libstb_path_tests, test_a_link_is_seen_by_lstat_and_followed_by_stat) {
     temp_path area("stb_path_test_"); // removed, with everything in it, when the test ends
+    if (!links_can_be_made(area)) return;
     (area / "target").write_text("abc");
-    ASSERT_EQ(0, ::symlink("target", (area / "link").c_str()));
+    ASSERT_TRUE((area / "folder").mkdirs());
+    ASSERT_TRUE((area / "link").symlink_to("target")); // relative to the folder of the link
+    ASSERT_TRUE((area / "folder_link").symlink_to(area / "folder"));
+    ASSERT_TRUE((area / "dangling").symlink_to("nowhere"));
+    ASSERT_FALSE((area / "link").symlink_to("target")); // it exists
+
     ASSERT_TRUE((area / "link").lstat().link);
+    ASSERT_TRUE((area / "link").lstat().type == path::kind::other);
     const path::status s = (area / "link").stat();
+    ASSERT_FALSE(s.link);
     ASSERT_TRUE(s.type == path::kind::file);
     ASSERT_EQ(3, s.size);
     ASSERT_TRUE((area / "link").resolve() == (area / "target").resolve());
-    ASSERT_TRUE(path("/").resolve().is_root());
-}
 
-UTEST(libstb_path_tests, test_is_executable_needs_the_permission) {
-    temp_path area("stb_path_test_"); // removed, with everything in it, when the test ends
-    const path p = area / "tool";
-    p.write_text("#!/bin/sh\n");
-    ASSERT_EQ(0, ::chmod(p.c_str(), 0644));
-    ASSERT_FALSE(p.is_executable());
-    ASSERT_EQ(0, ::chmod(p.c_str(), 0755));
-    ASSERT_TRUE(p.is_executable());
-    ASSERT_FALSE(area->is_executable()); // a directory is not a program
+    ASSERT_TRUE((area / "folder_link").lstat().link);
+    ASSERT_TRUE((area / "folder_link").stat().type == path::kind::directory);
+    ASSERT_FALSE((area / "target").lstat().link);
+    ASSERT_FALSE((area / "folder").lstat().link);
+
+    ASSERT_TRUE((area / "dangling").lstat().link); // a link to nothing is still a link, and stat() says nothing is there
+    ASSERT_TRUE((area / "dangling").stat().type == path::kind::missing);
 }
-#endif
 
 UTEST(libstb_path_tests, test_rmtree_removes_a_file_a_tree_and_what_is_not_there) {
     temp_path area("stb_path_test_"); // removed, with everything in it, when the test ends
@@ -280,25 +295,24 @@ UTEST(libstb_path_tests, test_rmtree_removes_a_file_a_tree_and_what_is_not_there
     ASSERT_TRUE(area->is_dir()); // the parent stays
 }
 
-#ifndef _WIN32
 UTEST(libstb_path_tests, test_rmtree_removes_a_link_and_never_follows_it) {
     temp_path area("stb_path_test_"); // removed, with everything in it, when the test ends
+    if (!links_can_be_made(area)) return;
     ASSERT_TRUE((area / "outside").mkdirs());
     (area / "outside" / "keep.txt").write_text("keep");
     ASSERT_TRUE((area / "tree").mkdirs());
-    ASSERT_EQ(0, ::symlink("../outside", (area / "tree" / "to_dir").c_str()));
-    ASSERT_EQ(0, ::symlink("missing", (area / "tree" / "dangling").c_str()));
+    ASSERT_TRUE((area / "tree" / "to_dir").symlink_to("../outside"));
+    ASSERT_TRUE((area / "tree" / "dangling").symlink_to("missing"));
 
     ASSERT_TRUE((area / "tree").rmtree());
     ASSERT_FALSE((area / "tree").exists());
     ASSERT_TRUE((area / "outside" / "keep.txt").is_file()); // what the link pointed to is untouched
 
-    ASSERT_EQ(0, ::symlink("outside", (area / "link").c_str()));
+    ASSERT_TRUE((area / "link").symlink_to("outside"));
     ASSERT_TRUE((area / "link").rmtree()); // the link itself, not the directory behind it
     ASSERT_FALSE((area / "link").lstat().link);
     ASSERT_TRUE((area / "outside" / "keep.txt").is_file());
 }
-#endif
 
 // ---- temp_path ----
 

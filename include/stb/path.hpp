@@ -116,10 +116,10 @@ public:
         long long size = 0;   // bytes (a file)
         long long mtime = 0;  // seconds since the epoch, of the last write
         long mtime_nsec = 0;  // the sub-second part where the platform has one, else 0
-        bool link = false;    // lstat() only: the path itself is a symbolic link
+        bool link = false;    // lstat() only: the path itself is a symbolic link (on Windows also a junction)
     };
     STB_API status stat() const;  // follows symbolic links
-    STB_API status lstat() const; // does not (on Windows both are the same)
+    STB_API status lstat() const; // does not: a symbolic link (on Windows also a junction) is kind::other with link = true
     // The absolute path with every link resolved, "" when it does not exist (pathlib: resolve(strict=True) without the error).
     STB_API path resolve() const;
     // The entries of a directory without "." and "..", in no particular order. False when it cannot be read.
@@ -149,6 +149,9 @@ public:
     }
     STB_API bool rmdir() const;                // an empty directory
     STB_API bool unlink() const;               // a file
+    // pathlib: symlink_to. This path becomes a symbolic link to `target`; a relative target is relative to the folder of the link, as on disk.
+    // False when it cannot be made: the link exists, its folder does not, or on Windows there is no privilege (nor developer mode).
+    STB_API bool symlink_to(const path& target) const;
     // shutil.rmtree, and it takes a file too: a file, a link, or a directory with everything in it, every level. A symbolic
     // link is removed and never followed, so nothing outside this path is touched (Windows: a directory link or junction is
     // removed as a link, and a read-only attribute is cleared first). True when this is gone afterwards, also when it was

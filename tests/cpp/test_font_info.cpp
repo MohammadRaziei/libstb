@@ -2,7 +2,6 @@
 #include <cstdlib>
 #include "stb/path.hpp"
 
-#include <filesystem>  // only to make the symbolic links of the last test
 #include <fstream>
 #include <optional>
 #include <string>
@@ -251,12 +250,8 @@ UTEST(libstb_font_info_tests, test_a_font_reached_through_symbolic_links_is_list
     (dir / "real").mkdirs();
     (dir / "real" / "a.ttf").write_text(stb::path(data("libstb-latin-test.ttf")).read_text());
     (dir / "real" / "b.ttc").write_text(stb::path(data("libstb-info.ttc")).read_text());
-    // stb::path cannot make links, so this test (and only this one) asks std::filesystem to
-    std::error_code ec;
-    std::filesystem::create_directory_symlink((dir / "real").str(), (dir / "folder_link").str(), ec);
-    if (ec) return;  // links are not allowed here (Windows without the privilege)
-    std::filesystem::create_symlink((dir / "real" / "a.ttf").str(), (dir / "file_link.ttf").str(), ec);
-    if (ec) return;
+    if (!(dir / "folder_link").symlink_to(dir / "real")) return;  // links are not allowed here (Windows without the privilege)
+    if (!(dir / "file_link.ttf").symlink_to(dir / "real" / "a.ttf")) return;
 
     // the folder reached by three ways: itself, the link to it, and the folder that holds both
     const std::vector<stb::system_font_info> found = stb::font::system_fonts({dir, dir / "folder_link", dir / "real"});

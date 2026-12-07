@@ -1,6 +1,6 @@
 #pragma once
 
-// Internal. UTF-8 <-> UTF-16 for the Windows wide API: the text of the library is UTF-8 everywhere (paths, environment variables), and the
+// Internal. windows.h, and UTF-8 <-> UTF-16 for the Windows wide API: the text of the library is UTF-8 everywhere (paths, environment variables), and the
 // Windows functions that take or give a string in the code page (the narrow ones) cannot hold every name, so each call goes through the wide
 // one. Written without a Windows machine to run it on.
 
@@ -13,6 +13,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+
+#ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE // older SDKs and MinGW headers lack it
+#define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
+#endif
 
 #include <string>
 
