@@ -218,7 +218,19 @@ bool path::rmtree() const {
 }
 
 bool path::rename(const path& to) const {
-    return MoveFileExW(native().c_str(), to.native().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    const std::wstring from_w = native(), to_w = to.native();
+    // Replacing a file that another thread has open (read_text opens with FILE_SHARE_DELETE) or is replacing at the same moment fails for
+    // a short while with ACCESS_DENIED / SHARING_VIOLATION: the old file is "delete pending" until its last handle closes. That is a
+    // wait, not an error, so those two are retried for about a second. A directory in the way is ACCESS_DENIED for good, so it is not retried.
+    for (int attempt = 0;; ++attempt) {
+        if (MoveFileExW(from_w.c_str(), to_w.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) return true;
+        const DWORD err = GetLastError();
+        if (err != ERROR_ACCESS_DENIED && err != ERROR_SHARING_VIOLATION && err != ERROR_LOCK_VIOLATION) return false;
+        const DWORD attrs = GetFileAttributesW(to_w.c_str());
+        if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        if (attempt >= 200) return false;
+        Sleep(attempt < 20 ? 0 : 5);
+    }
 }
 
 bool path::is_executable() const { return stat().type == kind::file; }

@@ -503,14 +503,26 @@ UTEST(libstb_path_tests, test_a_reader_sees_only_whole_texts_while_writers_repla
     const std::string a(200000, 'a'), b(300000, 'b');
     f.write_text_atomic(a);
     std::atomic<bool> stop{false};
-    std::atomic<int> torn{0}, reads{0};
-    std::thread w1([&] { while (!stop) f.write_text_atomic(a); });
-    std::thread w2([&] { while (!stop) f.write_text_atomic(b); });
+    std::atomic<int> torn{0}, reads{0}, failed{0};
+    // An exception that leaves a thread function is std::terminate (0xc0000409 on Windows, no test report), so it is counted instead.
+    const auto write = [&](const std::string& text) {
+        try {
+            while (!stop) f.write_text_atomic(text);
+        } catch (const std::exception&) {
+            ++failed;
+        }
+    };
+    std::thread w1([&] { write(a); });
+    std::thread w2([&] { write(b); });
     std::thread r([&] {
-        while (!stop) {
-            const std::string got = f.read_text();
-            ++reads;
-            if (got != a && got != b) ++torn;
+        try {
+            while (!stop) {
+                const std::string got = f.read_text();
+                ++reads;
+                if (got != a && got != b) ++torn;
+            }
+        } catch (const std::exception&) {
+            ++failed;
         }
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
@@ -518,6 +530,7 @@ UTEST(libstb_path_tests, test_a_reader_sees_only_whole_texts_while_writers_repla
     w1.join();
     w2.join();
     r.join();
+    ASSERT_EQ(0, failed.load());
     ASSERT_TRUE(reads > 0);
     ASSERT_EQ(0, torn.load());
     ASSERT_EQ(0, leftovers(d, "shared.txt"));
