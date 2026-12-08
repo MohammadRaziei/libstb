@@ -53,7 +53,7 @@ std::string path::clean(std::string text) {
 
 // ---- Windows (wide API; written without a Windows machine to run it on) ---------------------------------------
 
-namespace {
+namespace detail {
 
 // The text of the library is UTF-8 everywhere (paths, environment variables), and the Windows functions that take or give a string in the code
 // page (the narrow ones) cannot hold every name, so each call goes through the wide one.
@@ -85,16 +85,16 @@ path::status status_of(DWORD attributes, DWORD size_high, DWORD size_low, const 
     path::status out;
     out.type = (attributes & FILE_ATTRIBUTE_DIRECTORY) ? path::kind::directory : path::kind::file;
     out.size = static_cast<long long>((static_cast<unsigned long long>(size_high) << 32) | size_low);
-    out.mtime = unix_seconds(written, out.mtime_nsec);
+    out.mtime = detail::unix_seconds(written, out.mtime_nsec);
     return out;
 }
 
 // A symbolic link or a junction is a link; the other reparse points (a cloud placeholder, a deduplicated file) are files and folders like the rest.
 bool is_link_tag(DWORD tag) { return tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT; }
 
-} // namespace
+} // namespace detail
 
-std::wstring path::native() const { return widen(text_); }
+std::wstring path::native() const { return detail::widen(text_); }
 
 // GetFileAttributesEx describes a link itself, so a link has to be opened to learn what it points to.
 path::status path::stat() const {
@@ -107,25 +107,25 @@ path::status path::stat() const {
             BY_HANDLE_FILE_INFORMATION info;
             const bool got = GetFileInformationByHandle(h, &info) != 0;
             CloseHandle(h);
-            if (got) return status_of(info.dwFileAttributes, info.nFileSizeHigh, info.nFileSizeLow, info.ftLastWriteTime);
+            if (got) return detail::status_of(info.dwFileAttributes, info.nFileSizeHigh, info.nFileSizeLow, info.ftLastWriteTime);
         } else {
             const DWORD err = GetLastError();
             if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND || err == ERROR_CANT_RESOLVE_FILENAME) return status(); // a link to nothing
         }
     }
-    return status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
+    return detail::status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
 }
 
 path::status path::lstat() const {
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExW(native().c_str(), GetFileExInfoStandard, &data)) return status();
-    status out = status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
+    status out = detail::status_of(data.dwFileAttributes, data.nFileSizeHigh, data.nFileSizeLow, data.ftLastWriteTime);
     if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
         WIN32_FIND_DATAW found; // the kind of reparse point is in dwReserved0, and only a directory listing gives it
         const HANDLE h = FindFirstFileW(native().c_str(), &found);
         if (h != INVALID_HANDLE_VALUE) {
             FindClose(h);
-            if (is_link_tag(found.dwReserved0)) {
+            if (detail::is_link_tag(found.dwReserved0)) {
                 out.link = true;
                 out.type = kind::other; // what the link is, is stat()'s answer
             }
@@ -141,7 +141,7 @@ path path::temp_dir() {
     const DWORD got = GetTempPathW(n, &wide[0]);
     if (got == 0 || got >= n) return cwd();
     wide.resize(got);
-    return path(narrow(wide)); // ends in '\\'; the constructor cleans that
+    return path(detail::narrow(wide)); // ends in '\\'; the constructor cleans that
 }
 
 path path::cwd() {
@@ -151,7 +151,7 @@ path path::cwd() {
     const DWORD got = GetCurrentDirectoryW(n, &wide[0]);
     if (got == 0 || got >= n) return path();
     wide.resize(got);
-    return path(narrow(wide)); // the constructor turns '\' into '/'
+    return path(detail::narrow(wide)); // the constructor turns '\' into '/'
 }
 
 path path::resolve() const {
@@ -169,7 +169,7 @@ path path::resolve() const {
     buf.resize(n);
     if (buf.compare(0, 8, L"\\\\?\\UNC\\") == 0) buf = L"\\\\" + buf.substr(8); // \\?\UNC\server\share -> \\server\share
     else if (buf.compare(0, 4, L"\\\\?\\") == 0) buf = buf.substr(4);           // \\?\C:\x -> C:\x
-    return path(narrow(buf));
+    return path(detail::narrow(buf));
 }
 
 bool path::iterdir(std::vector<path>& entries) const {
@@ -178,7 +178,7 @@ bool path::iterdir(std::vector<path>& entries) const {
     if (h == INVALID_HANDLE_VALUE) return false;
     do {
         const std::wstring name = data.cFileName;
-        if (name != L"." && name != L"..") entries.push_back(*this / narrow(name));
+        if (name != L"." && name != L"..") entries.push_back(*this / detail::narrow(name));
     } while (FindNextFileW(h, &data));
     FindClose(h);
     return true;
@@ -217,11 +217,55 @@ bool path::rmtree() const {
     return DeleteFileW(wide.c_str()) != 0;
 }
 
+namespace detail {
+
+// Windows 10 1809 and later rename with POSIX semantics on NTFS: the target is replaced at once, even while others have it open with
+// FILE_SHARE_DELETE, as rename(2) does, and nothing waits for the last handle of the old file (MoveFileEx leaves it "delete pending"). The
+// structure is FILE_RENAME_INFO with its Flags, which older SDK headers lack, so it is written out here.
+struct rename_info_ex {
+    DWORD flags;
+    HANDLE root;
+    DWORD name_bytes;
+    WCHAR name[1];
+};
+
+bool rename_posix(const std::wstring& from, const std::wstring& to) {
+    constexpr DWORD replace_if_exists = 0x1, posix_semantics = 0x2; // FILE_RENAME_FLAG_*
+    constexpr FILE_INFO_BY_HANDLE_CLASS file_rename_info_ex = static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+    std::wstring full(MAX_PATH, L'\0'); // the name must be fully qualified when there is no root directory
+    DWORD n = GetFullPathNameW(to.c_str(), static_cast<DWORD>(full.size()), &full[0], nullptr);
+    if (n >= full.size()) {
+        full.resize(n);
+        n = GetFullPathNameW(to.c_str(), static_cast<DWORD>(full.size()), &full[0], nullptr);
+    }
+    if (n == 0 || n >= full.size()) return false;
+    full.resize(n);
+
+    // OPEN_REPARSE_POINT: a link is renamed itself, not its target, as rename(2) does; BACKUP_SEMANTICS lets a folder be opened too
+    const HANDLE h = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                 OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const std::size_t bytes = full.size() * sizeof(WCHAR);
+    std::string buffer(sizeof(rename_info_ex) + bytes, '\0');
+    auto* info = reinterpret_cast<rename_info_ex*>(&buffer[0]);
+    info->flags = replace_if_exists | posix_semantics;
+    info->root = nullptr;
+    info->name_bytes = static_cast<DWORD>(bytes);
+    std::copy(full.begin(), full.end(), info->name);
+    const bool done = SetFileInformationByHandle(h, file_rename_info_ex, info, static_cast<DWORD>(buffer.size())) != 0;
+    CloseHandle(h);
+    return done;
+}
+
+} // namespace detail
+
 bool path::rename(const path& to) const {
     const std::wstring from_w = native(), to_w = to.native();
-    // Replacing a file that another thread has open (read_text opens with FILE_SHARE_DELETE) or is replacing at the same moment fails for
-    // a short while with ACCESS_DENIED / SHARING_VIOLATION: the old file is "delete pending" until its last handle closes. That is a
-    // wait, not an error, so those two are retried for about a second. A directory in the way is ACCESS_DENIED for good, so it is not retried.
+    if (detail::rename_posix(from_w, to_w)) return true;
+    // Not there (an older Windows, or a file system that is not NTFS), or a target that only a plain Win32 rename can reach: replacing a file
+    // that another thread has open without FILE_SHARE_DELETE, or is replacing at the same moment, fails for a short while with
+    // ACCESS_DENIED / SHARING_VIOLATION, because the old file is "delete pending" until its last handle closes. That is a wait, not an
+    // error, so those are retried for about a second. A directory in the way is ACCESS_DENIED for good, so it is not retried.
     for (int attempt = 0;; ++attempt) {
         if (MoveFileExW(from_w.c_str(), to_w.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) return true;
         const DWORD err = GetLastError();
@@ -239,7 +283,7 @@ bool path::is_executable() const { return stat().type == kind::file; }
 
 // ---- POSIX ---------------------------------------------------------------------------------------------------
 
-namespace {
+namespace detail {
 
 path::status from_stat(const struct stat& st) {
     path::status out;
@@ -256,17 +300,17 @@ path::status from_stat(const struct stat& st) {
     return out;
 }
 
-} // namespace
+} // namespace detail
 
 path::status path::stat() const {
     struct stat st;
-    return ::stat(text_.c_str(), &st) == 0 ? from_stat(st) : status{};
+    return ::stat(text_.c_str(), &st) == 0 ? detail::from_stat(st) : status{};
 }
 
 path::status path::lstat() const {
     struct stat st;
     if (::lstat(text_.c_str(), &st) != 0) return status{};
-    status out = from_stat(st);
+    status out = detail::from_stat(st);
     out.link = S_ISLNK(st.st_mode);
     if (out.link) out.type = kind::other; // what the link is, is stat()'s answer
     return out;
@@ -331,7 +375,7 @@ bool path::is_executable() const { return stat().type == kind::file && ::access(
 
 // ---- the same everywhere ---------------------------------------------------------------------------------------
 
-namespace {
+namespace detail {
 
 // A name part that does not repeat between threads (the counter) or between processes (a random number per process, drawn once).
 std::string unique_token() {
@@ -340,7 +384,7 @@ std::string unique_token() {
     return std::to_string(process_id) + "_" + std::to_string(++counter);
 }
 
-} // namespace
+} // namespace detail
 
 path path::absolute() const { return is_absolute() ? *this : cwd() / *this; }
 
@@ -422,7 +466,7 @@ void path::write_text(const std::string& data) const {
 }
 
 void path::write_text_atomic(const std::string& data) const {
-    const path tmp(text_ + ".tmp." + unique_token()); // a name that repeats would make two writers share a file
+    const path tmp(text_ + ".tmp." + detail::unique_token()); // a name that repeats would make two writers share a file
     try {
         tmp.write_text(data);
     } catch (...) {
@@ -437,7 +481,7 @@ void path::write_text_atomic(const std::string& data) const {
 
 // ---- parts, relative_to, match, glob (text-only first, then the disk) -----------------------------------------------
 
-namespace {
+namespace detail {
 
 std::size_t code_point_len(unsigned char c) {
     if (c < 0x80) return 1;
@@ -464,7 +508,7 @@ bool glob_match(const std::string& pat, const std::string& name) {
     const char* star_p = nullptr;
     const char* star_n = nullptr;
     const auto step = [ne](const char* at) {
-        const std::size_t len = code_point_len(static_cast<unsigned char>(*at));
+        const std::size_t len = detail::code_point_len(static_cast<unsigned char>(*at));
         return std::min<std::size_t>(len, static_cast<std::size_t>(ne - at));
     };
     while (n < ne) {
@@ -474,7 +518,7 @@ bool glob_match(const std::string& pat, const std::string& name) {
         } else if (p < pe && *p == '?') {
             ++p;
             n += step(n);
-        } else if (p < pe && same_byte(*p, *n)) {
+        } else if (p < pe && detail::same_byte(*p, *n)) {
             ++p;
             ++n;
         } else if (star_p) { // the last * takes one more character and the rest is tried again
@@ -491,7 +535,7 @@ bool glob_match(const std::string& pat, const std::string& name) {
 
 bool has_wildcard(const std::string& part) { return part.find_first_of("*?") != std::string::npos; }
 
-} // namespace
+} // namespace detail
 
 std::vector<std::string> path::parts() const {
     std::vector<std::string> out;
@@ -534,7 +578,7 @@ bool path::match(const std::string& pattern) const {
     for (std::size_t i = 0; i < want.size(); ++i) {
         const std::string& w = want[want.size() - 1 - i];
         const std::string& h = have[have.size() - 1 - i];
-        if (!glob_match(w, h)) return false;
+        if (!detail::glob_match(w, h)) return false;
     }
     return true;
 }
@@ -551,7 +595,7 @@ std::vector<path> path::glob(const std::string& pattern) const {
         const bool last = i + 1 == segments.size();
         std::vector<path> next;
         for (const path& dir : level) {
-            if (!has_wildcard(segment)) { // a name: ask for it, no need to list the folder
+            if (!detail::has_wildcard(segment)) { // a name: ask for it, no need to list the folder
                 const path candidate = dir / segment;
                 if (last ? candidate.exists() : candidate.is_dir()) next.push_back(candidate);
                 continue;
@@ -560,7 +604,7 @@ std::vector<path> path::glob(const std::string& pattern) const {
             if (!(dir.empty() ? path(".") : dir).iterdir(entries)) continue;
             for (const path& e : entries) {
                 const path shown = dir.empty() ? path(e.name()) : e; // "." / name is not shown with its "./"
-                if (glob_match(segment, e.name().str()) && (last || e.is_dir())) next.push_back(shown);
+                if (detail::glob_match(segment, e.name().str()) && (last || e.is_dir())) next.push_back(shown);
             }
         }
         level = std::move(next);
@@ -573,7 +617,7 @@ temp_path::temp_path(const path& parent, const std::string& prefix) {
     if (parent.is_dir()) {
         // mkdir() is true only for the call that made the folder; a name taken in the meantime is bad luck, so try the next one
         for (int attempt = 0; attempt < 100; ++attempt) {
-            path candidate = parent / (prefix + unique_token());
+            path candidate = parent / (prefix + detail::unique_token());
             if (candidate.mkdir()) {
                 path_ = std::move(candidate);
                 owned_ = true;
