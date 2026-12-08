@@ -10,8 +10,8 @@
 #define LIBSTB_H
 
 #define LIBSTB_VERSION_MAJOR 0
-#define LIBSTB_VERSION_MINOR 11
-#define LIBSTB_VERSION_PATCH 2
+#define LIBSTB_VERSION_MINOR 12
+#define LIBSTB_VERSION_PATCH 0
 
 #ifdef __cplusplus
 #include "stb/export.hpp"
