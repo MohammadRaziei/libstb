@@ -7,8 +7,16 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
 ### Added
+- **`path::symlink_to(target)` makes a symbolic link** (pathlib's `symlink_to`). A relative target is relative to the folder of the link, as on disk; it is `false` when the link cannot be made (it exists, its folder does not, or on Windows there is no privilege nor developer mode). On Windows it asks for a folder link or a file link by what the target is, writes the target with `\`, which Windows needs to follow it, and allows a link without administrator rights.
 - **`font::system_fonts()` keeps what it learned from the font files, so that the next run of a program does not read them all again.** For every font file it writes, to a file of its own (`fonts.index` in the user's cache folder: `$XDG_CACHE_HOME` or `~/.cache` plus `libstb` on Linux, `~/Library/Caches/libstb` on macOS, `%LOCALAPPDATA%\libstb\cache` on Windows), the faces in it and the size and modification time the file had; a later run reads again only the files that are new or changed and asks the others for their size and time, one `stat` each. The index is written with `path::write_text_atomic`, so another process reads the old index or the new one; a damaged index, or one of another version of libstb, is ignored and written again; and a cache that cannot be read or written is never an error. Only the form without folders uses it. The setting is one for the whole process, in the way `set_threads` is: `font_cache_settings {enabled, directory}`, `font::cache_settings()`, `font::set_cache_settings()`, `font::cache_file()`, `font::clear_cache()`; Python `Font.cache_settings()`, `Font.set_cache(enabled=, directory=)`, `Font.cache_file()`, `Font.clear_cache()`, `FontCacheSettings`. On 1,500 font files: 22 ms without it and 12 ms with it on a warm disk; the saving is larger on a cold one, where it does not read the files at all.
+
+### Fixed
+- **On Windows, `path::lstat()` sees links and `path::stat()` follows them.** Both were the same call, which describes a link itself and never set `link`, so a link to a font file was listed as a second font by `font::system_fonts()` (under its own name, not the real path of the file). `lstat()` now reports a symbolic link or a junction as `kind::other` with `link = true`, as on POSIX; `stat()` opens a link to learn what it points to, and a link to nothing is `kind::missing`. Other reparse points (a cloud placeholder, a deduplicated file) are files and folders like the rest.
+- **On Windows, `path::rename()` replaces a file that others have open.** It renames with POSIX semantics (`FileRenameInfoEx`, Windows 10 1809 and later, NTFS): the target is replaced at once, as `rename(2)` does, where `MoveFileEx` left the old file "delete pending" and failed with `ACCESS_DENIED` while another thread had it open. That is what `write_text_atomic` needs when a reader and a writer meet. Where it is not available (an older Windows, FAT, a share) it falls back to `MoveFileEx`, retried for about a second on a sharing violation.
+- **The Python build works with nanobind 2.x** (the wheels for Python 3.9 get it): the `stb::path` caster used `import_cache`, which only nanobind 3 has. The requirement is `nanobind>=2.11.0`.
 
 ### Changed
 - **The public API takes `stb::path` instead of `std::filesystem::path`** (ADR-0005). `stb::path` is httpp's pathlib-shaped path: UTF-8 text, `/` on every platform, `name`, `stem`, `suffix`, `parent`, `exists`, `mkdirs`, `iterdir`, `glob`, `read_text`, `rmtree` and `stb::path::temp_dir()`. A `std::string` or `const char*` converts to it; there is no constructor from `std::filesystem::path`, so a caller that has one writes `.string()`. libstb includes no `<filesystem>` any more. Python is unchanged: it takes `str`, `bytes` or `os.PathLike` and returns `pathlib.Path`.
@@ -854,7 +862,8 @@ First state: C++17 core over the stb single-header libraries with image decoding
 encoding (PNG, JPEG, BMP, TGA), resizing with selectable filters, TrueType font rendering, and a
 nanobind Python binding.
 
-[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/mohammadraziei/libstb/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/mohammadraziei/libstb/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/mohammadraziei/libstb/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/mohammadraziei/libstb/compare/v0.10.0...v0.11.0
