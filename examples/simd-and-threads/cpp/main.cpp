@@ -1,5 +1,4 @@
 #include <cstring>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -25,19 +24,19 @@ int main() {
 
     bool has_scalar = false;
     for (const std::string& name : stb::simd_backends()) has_scalar = has_scalar || name == "scalar";
-    std::cout << "scalar is always available: " << (has_scalar ? "yes" : "no") << "\n";
+    stb::print("scalar is always available: ", (has_scalar ? "yes" : "no"));
 
     // A scope changes this thread only, and the old setting comes back when it ends. Scopes nest.
     bool identical = false;
     {
         stb::thread_scope one_thread(1);  // no worker threads
         stb::simd_scope scalar("scalar");  // the portable code
-        std::cout << "inside the block: " << stb::simd_name() << " backend, " << stb::thread_count() << " thread\n";
+        stb::print("inside the block: ", stb::simd_name(), " backend, ", stb::thread_count(), " thread");
         stb::image resized, blended;
         work(resized, blended);
         identical = same(resized, reference_resized) && same(blended, reference_blended);
     }
 
-    std::cout << "same pixels with one thread and the scalar code: " << (identical ? "yes" : "no") << "\n";
-    std::cout << "after the block the best backend is back: " << (stb::simd_name() == stb::simd_backends().front() ? "yes" : "no") << "\n";
+    stb::print("same pixels with one thread and the scalar code: ", (identical ? "yes" : "no"));
+    stb::print("after the block the best backend is back: ", (stb::simd_name() == stb::simd_backends().front() ? "yes" : "no"));
 }

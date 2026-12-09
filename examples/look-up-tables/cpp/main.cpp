@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -27,9 +26,9 @@ int main() {
     // The same picture through the table of a built-in tone function: gamma() is a table.
     const stb::image by_function = stb::gamma(camera, 1.8f);
     const stb::image by_table = stb::apply_lut(camera, stb::gamma_lut(1.8f));
-    std::cout << "gamma(1.8) is apply_lut of gamma_lut(1.8): " << (by_function.equal(by_table) ? "yes" : "no") << "\n";
+    stb::print("gamma(1.8) is apply_lut of gamma_lut(1.8): ", (by_function.equal(by_table) ? "yes" : "no"));
 
     // Applying a table is the same work for any picture of the same depth, however slow the table was to make.
     const stb::image twice = stb::apply_lut(stb::apply_lut(camera, invert), invert);
-    std::cout << "invert twice gives the picture back: " << (twice.equal(camera) ? "yes" : "no") << "\n";
+    stb::print("invert twice gives the picture back: ", (twice.equal(camera) ? "yes" : "no"));
 }

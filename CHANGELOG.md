@@ -7,6 +7,12 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+### Added
+- **`stb::str_cat`, `stb::str_cat_to` and `stb::print` join pieces into text, with no format string** (ADR-0006, copied from httpp's ADR-0118). `str_cat("took ", ms, " ms, ok=", ok)` returns a `std::string`, `str_cat_to(out, ...)` appends to one, and `print(...)` writes the pieces and one newline to stdout with a single `fwrite`. Strings, `char`, `bool` (`true` or `false`), integers, floating point (the shortest `%g` text that reads back as the same value), `nullptr` and anything with an `operator<<` are accepted; wide characters and types with no conversion do not compile. `#define STB_NO_PRINT` before the include leaves `print` out, for a program with its own `print` or `std::print`. Header only (`stb/str_cat.hpp`, in `stb.h`); no Python binding.
+
+### Changed
+- **The C++ examples and the README snippets use `stb::print` instead of `std::cout`.** A number that was shown with `std::fixed` and `std::setprecision` is made with `stb::sformat` and passed to `print`.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added

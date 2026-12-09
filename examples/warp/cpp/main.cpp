@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 
 #include "stb.h"
 
@@ -20,7 +19,7 @@ int main() {
     const auto homography = stb::homography::from_quad(corners, leaning);
     stb::warp_perspective(img, *homography, img.width(), img.height()).write("out/leaning.png");
     const stb::point p = homography->map(w / 2, h / 2);
-    std::cout << "the center of the picture goes to (" << std::lround(p.x) << ", " << std::lround(p.y) << ")\n";
+    stb::print("the center of the picture goes to (", std::lround(p.x), ", ", std::lround(p.y), ")");
 
     // The other way: take the four corners of a tilted card and make them the corners of a flat picture.
     const stb::point card[4] = {{70, 30}, {w - 60, 10}, {w - 30, h - 40}, {40, h - 20}};

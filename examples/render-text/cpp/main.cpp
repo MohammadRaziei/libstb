@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 
 #include "stb.h"
 
@@ -11,11 +10,11 @@ int main() {
 
     // Numbers in pixels for that height.
     const stb::font_metrics metrics = font.metrics(size);
-    std::cout << "ascent " << std::lround(metrics.ascent) << " descent " << std::lround(metrics.descent) << "\n";
-    std::cout << "advance of A: " << std::lround(font.advance(U'A', size)) << "\n";
-    std::cout << "kerning of A and V: " << std::lround(font.kerning(U'A', U'V', size)) << "\n";
+    stb::print("ascent ", std::lround(metrics.ascent), " descent ", std::lround(metrics.descent));
+    stb::print("advance of A: ", std::lround(font.advance(U'A', size)));
+    stb::print("kerning of A and V: ", std::lround(font.kerning(U'A', U'V', size)));
     const stb::text_size box = font.measure("Hello\nworld", size);  // '\n' starts a new line
-    std::cout << "two lines: " << std::lround(box.width) << " x " << std::lround(box.height) << " px, " << box.lines << " lines\n";
+    stb::print("two lines: ", std::lround(box.width), " x ", std::lround(box.height), " px, ", box.lines, " lines");
 
     // draw_text puts a text on a copy of the image; (x, y) is the top-left of the text.
     const stb::image photo = stb::image::open("astronaut.png");
@@ -32,13 +31,13 @@ int main() {
 
     // render() gives a whole text as a 1-channel coverage bitmap, for your own colors or masks.
     const stb::text_bitmap text = font.render("Hello", size);
-    std::cout << "coverage bitmap: " << text.bitmap.width() << " x " << text.bitmap.height() << "\n";
+    stb::print("coverage bitmap: ", text.bitmap.width(), " x ", text.bitmap.height());
     text.bitmap.write("out/coverage.png");
 
     // One glyph, and a packed sheet of glyphs with the table a renderer needs.
     const stb::glyph glyph = font.render_glyph(U'A', size);
-    std::cout << "glyph A: " << glyph.bitmap.width() << " x " << glyph.bitmap.height() << "\n";
+    stb::print("glyph A: ", glyph.bitmap.width(), " x ", glyph.bitmap.height());
     const stb::atlas atlas = font.make_atlas(U"ABCabc123", size, 256, 256);
     atlas.bitmap().write("out/atlas.png");
-    if (const stb::atlas_glyph* a = atlas.find(U'A')) std::cout << "A in the atlas: " << a->x0 << " " << a->y0 << " " << a->x1 << " " << a->y1 << "\n";
+    if (const stb::atlas_glyph* a = atlas.find(U'A')) stb::print("A in the atlas: ", a->x0, " ", a->y0, " ", a->x1, " ", a->y1);
 }

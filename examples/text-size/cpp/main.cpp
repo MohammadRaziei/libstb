@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 #include <utility>
 
 #include "stb.h"
@@ -12,15 +11,15 @@ int main() {
         {"sans", stb::font_family::sans}, {"serif", stb::font_family::serif}, {"mono", stb::font_family::mono}};
     for (const auto& [name, family] : families) {
         const stb::text_size size = stb::estimate_text(text, 16.f, family);
-        std::cout << name << ": " << std::lround(size.width) << " x " << std::lround(size.height) << "\n";
+        stb::print(name, ": ", std::lround(size.width), " x ", std::lround(size.height));
     }
 
     // With a real font the number is exact.
     const stb::font font = stb::font::open("Vazirmatn-Regular.ttf");
     const stb::text_size real = font.measure(text, 16.f);
-    std::cout << "Vazirmatn: " << std::lround(real.width) << " x " << std::lround(real.height) << "\n";
+    stb::print("Vazirmatn: ", std::lround(real.width), " x ", std::lround(real.height));
 
     // Lines work the same way in both.
-    std::cout << "lines: " << stb::estimate_text("one\ntwo\nthree", 16.f).lines << "\n";
-    std::cout << "estimated ascent at 16 px: " << std::lround(stb::estimate_metrics(16.f).ascent) << "\n";
+    stb::print("lines: ", stb::estimate_text("one\ntwo\nthree", 16.f).lines);
+    stb::print("estimated ascent at 16 px: ", std::lround(stb::estimate_metrics(16.f).ascent));
 }

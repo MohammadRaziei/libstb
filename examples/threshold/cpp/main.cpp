@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <iostream>
 
 #include "stb.h"
 
@@ -16,20 +15,20 @@ int main() {
     // A fixed level: 255 above it, 0 at or below it.
     const stb::image fixed(stb::threshold(camera, std::uint8_t(128)));
     fixed.write("out/fixed.png");
-    std::cout << "level 128: " << white(fixed) << " white pixels\n";
+    stb::print("level 128: ", white(fixed), " white pixels");
 
     // Otsu's method looks for the level that best separates two groups of pixels.
     const int level = stb::otsu_threshold(camera);
     const stb::image otsu(stb::threshold(camera, std::uint8_t(level)));
     otsu.write("out/otsu.png");
-    std::cout << "otsu level: " << level << " -> " << white(otsu) << " white pixels\n";
+    stb::print("otsu level: ", level, " -> ", white(otsu), " white pixels");
 
     // A local level: a pixel is white when it is above the mean of its 31 x 31 neighbourhood minus 5 levels.
     const stb::image local(stb::adaptive_threshold(camera, 15, 5.f, stb::adaptive_method::mean));
     local.write("out/adaptive.png");
-    std::cout << "adaptive: " << white(local) << " white pixels\n";
+    stb::print("adaptive: ", white(local), " white pixels");
 
     // invert flips the result.
     const stb::image inverted(stb::threshold(camera, std::uint8_t(level), true));
-    std::cout << "otsu and its inverse add up to " << white(otsu) + white(inverted) << " pixels of " << camera.width() * camera.height() << "\n";
+    stb::print("otsu and its inverse add up to ", white(otsu) + white(inverted), " pixels of ", camera.width() * camera.height());
 }

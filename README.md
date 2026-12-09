@@ -109,7 +109,7 @@ library, so it links next to your own copy of stb.
 ## Examples
 
 Every task is shown in Python and in C++. The C++ snippets are function bodies: they assume
-`#include <stb.h>` (plus `<iostream>`, `<filesystem>` and `<fstream>` where used) and run next to
+`#include <stb.h>` (plus `<filesystem>` and `<fstream>` where used) and run next to
 the files they name. All of them were built with CMake and run before they went into this README.
 
 ### Open, inspect and resize
@@ -134,7 +134,7 @@ img.thumbnail(256, 256).write_jpg("thumb.jpg", quality=80)    # fits the box, ne
 
 ```cpp
 const stb::image_info info = stb::image_info::read_file("photo.jpg");   // header only: no pixel is decoded
-std::cout << info.width << "x" << info.height << "\n";
+stb::print(info.width, "x", info.height);
 
 stb::image img = stb::loader("photo.jpg").exif_orient().run();   // exif_orient(): apply the EXIF rotation while decoding
 
@@ -345,7 +345,7 @@ back = stb.Image.from_pil(pil.rotate(90, expand=True))
 stb::image img = stb::image::open("photo.jpg");
 std::vector<std::uint8_t> png = img.to_png(9);        // the bytes of a whole file, e.g. for a socket
 stb::image back = stb::image::decode(png.data(), png.size());   // and back, from memory
-std::cout << back.width() << "x" << back.height() << ", " << png.size() << " bytes\n";
+stb::print(back.width(), "x", back.height(), ", ", png.size(), " bytes");
 ```
 
 ### Untrusted input and zlib
@@ -425,7 +425,7 @@ lg::logger& lib = lg::get_logger("libstb");
 lib.set_level(lg::level::debug);
 lib.add_handler(lg::stream_handler(stderr)).set_formatter(lg::formatter("%(levelname)s %(name)s: %(message)s"));
 
-std::cout << stb::simd_name() << " " << stb::thread_count() << "\n";
+stb::print(stb::simd_name(), " ", stb::thread_count());
 {
     stb::thread_scope threads(1);                     // for this thread and this scope only
     stb::simd_scope simd("scalar");

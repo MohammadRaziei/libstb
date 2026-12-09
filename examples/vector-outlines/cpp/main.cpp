@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 
 #include "stb.h"
 
@@ -46,5 +45,5 @@ int main() {
     canvas.add_outline(rounded).fill({0, 0, 0, 40}).stroke(1.5f, "#555555");
     canvas.finish().write("out/outlines.png");
     const auto b = heart.bounds();  // empty for an empty outline
-    std::cout << "bounds of the heart: [" << std::lround(b->x0) << ", " << std::lround(b->y0) << ", " << std::lround(b->x1) << ", " << std::lround(b->y1) << "]\n";
+    stb::print("bounds of the heart: [", std::lround(b->x0), ", ", std::lround(b->y0), ", ", std::lround(b->x1), ", ", std::lround(b->y1), "]");
 }

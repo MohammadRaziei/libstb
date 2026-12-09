@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -11,15 +10,15 @@ int main() {
 
     // A variable font is one file with design axes. This one has a single axis, the weight.
     for (const stb::font_axis& axis : font.axes()) {
-        std::cout << "axis " << axis.tag << ": " << int(axis.min) << " to " << int(axis.max) << ", default " << int(axis.default_value) << "\n";
+        stb::print("axis ", axis.tag, ": ", int(axis.min), " to ", int(axis.max), ", default ", int(axis.default_value));
     }
-    std::cout << "weight now: " << font.weight() << "\n";
+    stb::print("weight now: ", font.weight());
 
     // with_weight() is a new font that shares the file's bytes. The font you called it on does not change.
     for (int weight : {100, 400, 900}) {
-        std::cout << "width of 'Hello' at weight " << weight << ": " << std::lround(font.with_weight(weight).measure("Hello", 32.f).width) << "\n";
+        stb::print("width of 'Hello' at weight ", weight, ": ", std::lround(font.with_weight(weight).measure("Hello", 32.f).width));
     }
-    std::cout << "the original is still at weight " << font.weight() << "\n";
+    stb::print("the original is still at weight ", font.weight());
 
     // Five weights, and one in between with the axis by its name, on a flat background.
     stb::image page = stb::image::open("astronaut.png").crop(0, 0, 512, 330);
@@ -33,14 +32,14 @@ int main() {
     page.write("out/weights.png");
 
     // A value outside the range is clamped to it; an axis the font does not have is an error.
-    std::cout << "weight 2000 is clamped to " << font.with_weight(2000).weight() << "\n";
+    stb::print("weight 2000 is clamped to ", font.with_weight(2000).weight());
     try {
         font.with_variation("wdth", 80.f);
     } catch (const std::invalid_argument&) {
-        std::cout << "an axis the font does not have: rejected\n";
+        stb::print("an axis the font does not have: rejected");
     }
 
     // A font that is not variable comes back unchanged.
     const stb::font regular = stb::font::open("Vazirmatn-Regular.ttf");
-    std::cout << "a static font with_weight(700) has weight " << regular.with_weight(700).weight() << " and " << regular.axes().size() << " axes\n";
+    stb::print("a static font with_weight(700) has weight ", regular.with_weight(700).weight(), " and ", regular.axes().size(), " axes");
 }

@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 #include <string_view>
 #include <utility>
 
@@ -37,22 +36,22 @@ int main() {
 
     // The font's own grid, and what it holds.
     const stb::font_design_metrics d = font.design_metrics();
-    std::cout << "units per em: " << d.units_per_em << "\n";
-    std::cout << "glyphs: " << font.glyph_count() << " faces: " << stb::font::face_count(stb::path("Vazirmatn-Regular.ttf")) << "\n";
+    stb::print("units per em: ", d.units_per_em);
+    stb::print("glyphs: ", font.glyph_count(), " faces: ", stb::font::face_count(stb::path("Vazirmatn-Regular.ttf")));
 
     // A character is a glyph index (0 is "no glyph"). Metrics and outlines are in font units, with y pointing up.
     const std::uint32_t a = font.glyph_index(U'A'), v = font.glyph_index(U'V');
-    std::cout << "A is glyph " << a << " with advance " << std::lround(font.glyph_info(a).advance) << "\n";
-    std::cout << "outline of A: " << font.outline(a).size() << " commands\n";
+    stb::print("A is glyph ", a, " with advance ", std::lround(font.glyph_info(a).advance));
+    stb::print("outline of A: ", font.outline(a).size(), " commands");
     const std::pair<const char*, stb::kerning_mode> modes[] = {
         {"none", stb::kerning_mode::none}, {"kern_table", stb::kerning_mode::kern_table}, {"automatic", stb::kerning_mode::automatic}};
-    for (const auto& [name, mode] : modes) std::cout << "kerning of A and V (" << name << "): " << std::lround(font.glyph_kerning(a, v, mode)) << "\n";
+    for (const auto& [name, mode] : modes) stb::print("kerning of A and V (", name, "): ", std::lround(font.glyph_kerning(a, v, mode)));
 
     // Shaping decides which glyphs a text becomes, in visual order, left to right on the page.
-    std::cout << "shape AV: " << font.shape("AV").size() << " glyphs\n";
+    stb::print("shape AV: ", font.shape("AV").size(), " glyphs");
     const std::string_view persian = "سلام دنیا";
     const std::vector<stb::shaped_glyph> shaped = font.shape(persian);
-    std::cout << "shape Persian: " << shaped.size() << " glyphs, the first from byte " << shaped[0].cluster << "\n";
+    stb::print("shape Persian: ", shaped.size(), " glyphs, the first from byte ", shaped[0].cluster);
 
     stb::image img = stb::image::open("astronaut.png").crop(0, 0, 512, 300);
     img.fill(stb::color(245, 243, 238));

@@ -1,4 +1,3 @@
-#include <iostream>
 
 #include "stb.h"
 
@@ -35,6 +34,6 @@ int main() {
         .size(24);
 
     const stb::image result = canvas.finish();
-    std::cout << "result: " << result.width() << " x " << result.height() << "\n";
+    stb::print("result: ", result.width(), " x ", result.height());
     result.write("out/canvas.png");
 }

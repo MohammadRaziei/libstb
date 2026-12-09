@@ -1,5 +1,3 @@
-#include <iomanip>
-#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -15,13 +13,12 @@ int main() {
     copies.emplace_back("jpeg quality 20", stb::image::decode(q20.data(), q20.size()));
     copies.emplace_back("gaussian blur 2", stb::gaussian_blur(original, 2.f));
 
-    std::cout << "copy: MAE, MSE, PSNR, SSIM\n";
+    stb::print("copy: MAE, MSE, PSNR, SSIM");
     for (const auto& [name, copy] : copies) {
         const double mae = stb::mae(original, copy);  // the mean absolute difference, in levels
         const double mse = stb::mse(original, copy);  // the mean squared difference
         const double psnr = stb::psnr(original, copy);  // the peak signal to noise ratio, in dB: higher is closer
         const double ssim = stb::ssim(original, copy);  // structural similarity, 1 for identical pictures
-        std::cout << name << ": " << std::fixed << std::setprecision(2) << mae << ", " << std::setprecision(1) << mse << ", " << psnr << " dB, "
-                  << std::setprecision(3) << ssim << "\n";
+        stb::print(stb::sformat("%s: %.2f, %.1f, %.1f dB, %.3f", name, mae, mse, psnr, ssim));
     }
 }

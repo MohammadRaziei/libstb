@@ -1,5 +1,3 @@
-#include <iomanip>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -7,12 +5,11 @@
 int main() {
     stb::path("out").mkdirs();
     const stb::image img = stb::image::open("astronaut.png").thumbnail(256, 256);
-    std::cout << std::fixed << std::setprecision(2);
 
     // Each filter returns a new image and leaves its input alone.
     const auto report = [&](const char* name, const stb::image& result) {
         result.write(std::string("out/") + name + ".png");
-        std::cout << name << ": mean absolute change " << stb::mae(img, result) << "\n";
+        stb::print(name, ": mean absolute change ", stb::sformat("%.2f", stb::mae(img, result)));
     };
     report("gaussian", stb::gaussian_blur(img, 3.f));  // sigma, in pixels
     report("box", stb::box_blur(img, 4));  // radius
@@ -28,5 +25,5 @@ int main() {
     // The edge mode says what lies outside the picture when a filter reaches past the border.
     const stb::image zero = stb::gaussian_blur(img, 10.f, stb::edge_mode::zero);
     const stb::image mirror = stb::gaussian_blur(img, 10.f, stb::edge_mode::mirror);
-    std::cout << "zero against mirror at the border: " << stb::mae(zero, mirror) << "\n";
+    stb::print("zero against mirror at the border: ", stb::sformat("%.2f", stb::mae(zero, mirror)));
 }

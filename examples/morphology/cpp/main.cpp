@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -18,10 +17,10 @@ int main() {
     // The structuring element is the neighbourhood every pixel looks at: here an ellipse, 7 pixels across.
     const stb::mat8u se = stb::structuring_element(stb::morph_shape::ellipse, 7);
 
-    std::cout << "mask: " << white(mask) << " white pixels\n";
+    stb::print("mask: ", white(mask), " white pixels");
     const auto report = [](const char* name, const stb::image& result) {
         result.write(std::string("out/") + name + ".png");
-        std::cout << name << ": " << white(result) << "\n";
+        stb::print(name, ": ", white(result));
     };
     report("erode", stb::image(stb::erode(mask, se)));  // white shrinks: small white specks disappear
     report("dilate", stb::image(stb::dilate(mask, se)));  // white grows: small black holes disappear

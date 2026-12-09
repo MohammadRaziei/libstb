@@ -1,5 +1,4 @@
 #include <cmath>
-#include <iostream>
 
 #include "stb.h"
 
@@ -20,6 +19,6 @@ int main() {
     page = font.draw_text(page, "libstb یعنی کتابخانه 2026", 32, 492, 170, stb::color("#2a9d8f"), stb::text_align::right);
     page.write("out/persian.png");
 
-    std::cout << "the font has the letter seen: " << (font.has_glyph(U'\u0633') ? "yes" : "no") << "\n";
-    std::cout << "width of the first line: " << std::lround(font.measure("سلام دنیا", 56).width) << "\n";
+    stb::print("the font has the letter seen: ", (font.has_glyph(U'\u0633') ? "yes" : "no"));
+    stb::print("width of the first line: ", std::lround(font.measure("سلام دنیا", 56).width));
 }

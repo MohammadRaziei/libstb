@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <iostream>
 
 #include "stb.h"
 
@@ -13,12 +12,12 @@ int main() {
 
     // Pieces of white that touch (four neighbours: up, down, left, right) are one piece.
     const stb::components pieces = stb::connected_components(mask);
-    std::cout << "pieces: " << pieces.count << "\n";
+    stb::print("pieces: ", pieces.count);
 
     // stats has one entry per piece: area, bounding box and center of mass. stats[i] is the piece labelled i + 1.
     int largest = 0;
     for (const stb::component_stat& s : pieces.stats) largest = std::max(largest, s.area);
-    std::cout << "largest piece: " << largest << " pixels\n";
+    stb::print("largest piece: ", largest, " pixels");
 
     // A box around every piece of at least 2000 pixels, on the photograph.
     stb::canvas canvas(camera.convert(stb::pixel_format::rgb));
@@ -30,6 +29,6 @@ int main() {
         }
     }
     canvas.finish().write("out/boxes.png");
-    std::cout << "boxes drawn: " << boxes << "\n";
+    stb::print("boxes drawn: ", boxes);
     mask.write("out/mask.png");
 }

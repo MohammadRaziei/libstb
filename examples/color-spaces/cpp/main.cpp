@@ -1,5 +1,3 @@
-#include <iomanip>
-#include <iostream>
 #include <vector>
 
 #include "stb.h"
@@ -26,7 +24,6 @@ int main() {
 
     // A round trip through a space gives back almost the same picture.
     const stb::image back = stb::convert_color(hsv, stb::color_space::hsv, stb::color_space::rgb);
-    std::cout << std::fixed << std::setprecision(2);
-    std::cout << "round trip through hsv: mean absolute error " << stb::mae(img, back) << "\n";
-    std::cout << "saturation boosted: mean absolute change " << stb::mae(img, boosted) << "\n";
+    stb::print("round trip through hsv: mean absolute error ", stb::sformat("%.2f", stb::mae(img, back)));
+    stb::print("saturation boosted: mean absolute change ", stb::sformat("%.2f", stb::mae(img, boosted)));
 }

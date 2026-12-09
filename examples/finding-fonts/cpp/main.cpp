@@ -1,4 +1,3 @@
-#include <iostream>
 #include <vector>
 
 #include "stb.h"
@@ -8,20 +7,19 @@ int main() {
     // Without the argument it looks in the system font folders: stb::font::system_font_dirs().
     const std::vector<stb::system_font_info> faces = stb::font::system_fonts(std::vector<stb::path>{"."});
     for (const stb::system_font_info& face : faces) {
-        std::cout << face.path.name().str() << ": " << face.family_name << ", " << (face.bold ? "bold" : "regular") << ", weight " << face.weight
-                  << " (can be " << face.weight_min << " to " << face.weight_max << ")\n";
+        stb::print(face.path.name().str(), ": ", face.family_name, ", ", (face.bold ? "bold" : "regular"), ", weight ", face.weight, " (can be ", face.weight_min, " to ", face.weight_max, ")");
     }
 
     // Choose by what the faces say about themselves, and open the one you want: a path and the number of the face in its file.
     for (const stb::system_font_info& face : faces) {
         if (face.family_name == "Vazirmatn" && face.weight == 700) {
             const stb::font font = stb::font::open(face.path, face.index);
-            std::cout << "opened: " << font.family_name() << " weight " << font.weight() << " bold: " << (font.is_bold() ? "yes" : "no") << "\n";
+            stb::print("opened: ", font.family_name(), " weight ", font.weight(), " bold: ", (font.is_bold() ? "yes" : "no"));
             break;
         }
     }
 
     // One file, read for its name and style only: no glyph, outline or metric is parsed.
     const stb::font_face_info info = stb::font::scan(stb::path("Vazirmatn-Variable.ttf")).front();
-    std::cout << "scanned: " << info.family_name << " from weight " << info.weight_min << " to " << info.weight_max << "\n";
+    stb::print("scanned: ", info.family_name, " from weight ", info.weight_min, " to ", info.weight_max);
 }

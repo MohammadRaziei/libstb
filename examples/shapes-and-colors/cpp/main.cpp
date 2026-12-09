@@ -1,4 +1,3 @@
-#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -38,5 +37,5 @@ int main() {
     canvas.add_text("a line", 330, 250);
 
     canvas.finish().write("out/shapes.png");
-    std::cout << "drawn: " << swatches.size() << " swatches and 3 shapes\n";
+    stb::print("drawn: ", swatches.size(), " swatches and 3 shapes");
 }

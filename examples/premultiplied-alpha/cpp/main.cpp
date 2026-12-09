@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstdlib>
-#include <iostream>
 
 #include "stb.h"
 
@@ -14,13 +13,13 @@ int main() {
     int index = 0;
     while (index < w * h && !(straight[index * 4 + 3] > 0 && straight[index * 4 + 3] < 255)) ++index;
     const int r = straight[index * 4], g = straight[index * 4 + 1], b = straight[index * 4 + 2], a = straight[index * 4 + 3];
-    std::cout << "pixel (" << index % w << ", " << index / w << "), straight: (" << r << ", " << g << ", " << b << ", " << a << ")\n";
+    stb::print("pixel (", index % w, ", ", index / w, "), straight: (", r, ", ", g, ", ", b, ", ", a, ")");
 
     // Premultiplied: each color is multiplied by alpha / 255 (and truncated), so the pixel is already "what it adds".
     const stb::image premultiplied = badge.premultiplied();
     const std::uint8_t* pm = premultiplied.data() + index * 4;
-    std::cout << "premultiplied: (" << int(pm[0]) << ", " << int(pm[1]) << ", " << int(pm[2]) << ", " << int(pm[3]) << ")\n";
-    std::cout << "equals color * alpha / 255: " << (pm[0] == r * a / 255 && pm[1] == g * a / 255 && pm[2] == b * a / 255 ? "yes" : "no") << "\n";
+    stb::print("premultiplied: (", int(pm[0]), ", ", int(pm[1]), ", ", int(pm[2]), ", ", int(pm[3]), ")");
+    stb::print("equals color * alpha / 255: ", (pm[0] == r * a / 255 && pm[1] == g * a / 255 && pm[2] == b * a / 255 ? "yes" : "no"));
 
     // Back again. It is exact where alpha is 255, and not where alpha is small: the colors lost their low bits.
     const stb::image restored = premultiplied.unpremultiplied();
@@ -33,7 +32,7 @@ int main() {
             at = straight[i * 4 + 3];
         }
     }
-    std::cout << "round trip: the worst color error is " << worst << ", at alpha " << at << "\n";
+    stb::print("round trip: the worst color error is ", worst, ", at alpha ", at);
 
     // Reading premultiplied bytes as if they were straight is a classic mistake: the rim turns dark.
     badge.flatten({255, 255, 255}).write("out/correct.png");
@@ -41,8 +40,7 @@ int main() {
 
     // premultiplied_image is a separate type, one 32-bit word per pixel: no blend, no encoder, no resize, so it cannot be misread.
     const stb::premultiplied_image p = stb::premultiplied_image::from_image(badge);
-    std::cout << "premultiplied image: " << p.width() << " x " << p.height() << ", rows " << p.stride() << " bytes apart\n";
+    stb::print("premultiplied image: ", p.width(), " x ", p.height(), ", rows ", p.stride(), " bytes apart");
     const stb::image from_p = p.to_image();
-    std::cout << "to_image() gives the same pixels as unpremultiplied(): "
-              << (from_p.equal(restored) ? "yes" : "no") << "\n";
+    stb::print("to_image() gives the same pixels as unpremultiplied(): ", (from_p.equal(restored) ? "yes" : "no"));
 }

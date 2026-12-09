@@ -1,4 +1,3 @@
-#include <iostream>
 #include <set>
 #include <string>
 
@@ -15,20 +14,16 @@ int main() {
     library.add_handler(lg::callback_handler([&](const lg::record& r) { names.insert(std::string(r.name)); }));
 
     const stb::image img = stb::image::open("astronaut.png").resize(3000, 2000);
-    std::cout << "loggers heard: ";
     const std::set<std::string> unique(names.begin(), names.end());
-    bool first = true;
-    for (const std::string& name : unique) {
-        std::cout << (first ? "" : ", ") << name;
-        first = false;
-    }
-    std::cout << "\n";
+    std::string heard_names;
+    for (const std::string& name : unique) stb::str_cat_to(heard_names, heard_names.empty() ? "" : ", ", name);
+    stb::print("loggers heard: ", heard_names);
 
     // A level silences it again.
     const std::size_t heard = names.size();
     library.set_level(lg::level::critical);
     img.resize(750, 500);
-    std::cout << "new records at level critical: " << names.size() - heard << "\n";
+    stb::print("new records at level critical: ", names.size() - heard);
 
     // Your own messages go through the same machinery.
     lg::logger& mine = lg::get_logger("myapp");

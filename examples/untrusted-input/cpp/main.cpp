@@ -1,6 +1,5 @@
 #include <cstdint>
 #include <fstream>
-#include <iostream>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -11,11 +10,11 @@
 static void attempt(const std::string& what, const std::vector<std::uint8_t>& data, std::size_t max_bytes = stb::default_max_decode_bytes) {
     try {
         const stb::image img = stb::loader(data.data(), data.size()).max_bytes(max_bytes).run();
-        std::cout << what << ": decoded " << img.width() << "x" << img.height() << "\n";
+        stb::print(what, ": decoded ", img.width(), "x", img.height());
     } catch (const stb::limit_error&) {
-        std::cout << what << ": limit error\n";
+        stb::print(what, ": limit error");
     } catch (const stb::decode_error&) {
-        std::cout << what << ": decode error\n";
+        stb::print(what, ": decode error");
     }
 }
 
@@ -28,10 +27,10 @@ int main() {
 
     // The header alone: the size and the channels, with no pixel memory.
     const stb::image_info info = stb::image_info::read_bytes(png.data(), png.size());
-    std::cout << "the header says " << info.width << "x" << info.height << ", " << info.channels() << " channels\n";
+    stb::print("the header says ", info.width, "x", info.height, ", ", info.channels(), " channels");
 
     // The limit counts the bytes the pixels would need, and it is checked from the header, before any pixel memory exists.
-    std::cout << "default limit: " << (stb::default_max_decode_bytes >> 20) << " MiB\n";
+    stb::print("default limit: ", (stb::default_max_decode_bytes >> 20), " MiB");
     attempt("1 MiB limit", png, 1u << 20);
     attempt("1 KiB limit", png, 1u << 10);
 
@@ -42,6 +41,6 @@ int main() {
     try {
         stb::image::open("no/such/file.png");
     } catch (const stb::io_error&) {
-        std::cout << "missing file: io error\n";
+        stb::print("missing file: io error");
     }
 }

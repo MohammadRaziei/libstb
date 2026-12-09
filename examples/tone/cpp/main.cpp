@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -10,12 +9,12 @@ static long mean(const stb::image& img) { return long(img.mean()); }
 int main() {
     stb::path("out").mkdirs();
     const stb::image camera = stb::image::open("camera.png");
-    std::cout << "original: " << mean(camera) << "\n";
+    stb::print("original: ", mean(camera));
 
     // Each call returns a new image. Brightness only changes in the default "luma" mode, so the colors of a photo do not shift.
     const auto report = [](const char* name, const stb::image& result) {
         result.write(std::string("out/") + name + ".png");
-        std::cout << name << ": " << mean(result) << "\n";
+        stb::print(name, ": ", mean(result));
     };
     report("equalize", stb::equalize(camera));  // every level used about as often
     report("auto_contrast", stb::auto_contrast(camera, 2.f));  // drop the darkest and brightest 2 percent, stretch the rest
@@ -28,5 +27,5 @@ int main() {
     const stb::image chelsea = stb::image::open("chelsea.png");
     const stb::image matched = stb::match_histogram(astronaut, chelsea);
     matched.write("out/matched.png");
-    std::cout << "match_histogram: " << mean(astronaut) << " -> " << mean(matched) << ", the cat has " << mean(chelsea) << "\n";
+    stb::print("match_histogram: ", mean(astronaut), " -> ", mean(matched), ", the cat has ", mean(chelsea));
 }

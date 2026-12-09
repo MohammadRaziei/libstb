@@ -1,5 +1,3 @@
-#include <iomanip>
-#include <iostream>
 #include <string>
 
 #include "stb.h"
@@ -7,7 +5,6 @@
 int main() {
     stb::path("out").mkdirs();
     const stb::image img = stb::image::open("astronaut.png");
-    std::cout << std::fixed << std::setprecision(2);
 
     // A resizer holds the settings of a resize: the filter, the edge, whether to blend in linear light, a size limit.
     // resize(w, h) with no resizer uses a default one: the automatic filter, clamp, linear light.
@@ -17,7 +14,7 @@ int main() {
     const stb::image plain = img.resize(64, 64, &plain_srgb);
     linear.write("out/linear_light.png");
     plain.write("out/plain_srgb.png");
-    std::cout << "linear light against plain sRGB: mean absolute difference " << stb::mae(linear, plain) << "\n";
+    stb::print("linear light against plain sRGB: mean absolute difference ", stb::sformat("%.2f", stb::mae(linear, plain)));
 
     // The edge says what lies outside the picture, which only matters near the border.
     const stb::image small = img.thumbnail(32, 32);
@@ -29,20 +26,20 @@ int main() {
         const stb::resizer r = stb::resizer(stb::resize_filter::catmull_rom).edge(edge);
         const stb::image result = small.resize(256, 256, &r);
         result.write(std::string("out/edge_") + name + ".png");
-        std::cout << "edge " << name << " against clamp: mean absolute difference " << stb::mae(result, clamped) << "\n";
+        stb::print("edge ", name, " against clamp: mean absolute difference ", stb::sformat("%.2f", stb::mae(result, clamped)));
     }
 
     // One resizer can be used again and again.
     const stb::resizer resizer(stb::resize_filter::cubic_bspline);
-    std::cout << "one resizer, three sizes:";
-    for (int w : {48, 96, 192}) std::cout << (w == 48 ? " [" : ", ") << img.resize(w, w, &resizer).width();
-    std::cout << "]\n";
+    std::string widths;
+    for (int w : {48, 96, 192}) stb::str_cat_to(widths, widths.empty() ? "" : ", ", img.resize(w, w, &resizer).width());
+    stb::print("one resizer, three sizes: [", widths, "]");
 
     // A limit on the memory of the result, checked before anything is allocated.
     try {
         const stb::resizer limited = stb::resizer().max_bytes(1 << 20);
         img.resize(20000, 20000, &limited);
     } catch (const stb::limit_error&) {
-        std::cout << "20000 x 20000 over a 1 MiB limit: limit error\n";
+        stb::print("20000 x 20000 over a 1 MiB limit: limit error");
     }
 }
