@@ -3,7 +3,7 @@ import os
 import libstb as stb
 
 os.makedirs("out", exist_ok=True)
-img = stb.Image.open("astronaut.png").thumbnail(256, 256)
+img = stb.Image.open("sharif.jpg").thumbnail(256, 256)
 
 # About 150 compact regions of similar color. The default method is SLICO.
 regions = stb.superpixels(img, count=150)

@@ -4,7 +4,7 @@ Cuts a photograph into about 150 compact regions of similar color, and draws the
 
 Page: https://mohammadraziei.github.io/libstb/docs/processing/superpixels
 
-Inputs: astronaut.png
+Inputs: sharif.jpg
 
 Run it in an empty folder that holds the input files (they are in `data/images/` and `data/fonts/`):
 

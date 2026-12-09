@@ -4,7 +4,7 @@
 
 int main() {
     stb::path("out").mkdirs();
-    const stb::image img = stb::image::open("astronaut.png").thumbnail(256, 256);
+    const stb::image img = stb::image::open("sharif.jpg").thumbnail(256, 256);
 
     // About 150 compact regions of similar color. The default method is SLICO.
     const stb::superpixel_map regions = stb::superpixel(img, 150).run();
