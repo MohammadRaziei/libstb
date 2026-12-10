@@ -14,7 +14,7 @@ The public API took `std::filesystem::path` in 56 places (`image::open`, `image:
 - Left out of the copy: `path::reader` (reading a file by offset, for httpp's file server) and `file_lock`. libstb has no use for them.
 - Every `std::filesystem::path` of `include/`, `src/`, the bindings, the tests and the examples is `stb::path` (one test makes symbolic links, which `stb::path` cannot, and includes `<filesystem>` for that alone). A `std::string` or a `const char*` converts to it implicitly, so `image::open("a.png")` reads as before. There is no constructor from `std::filesystem::path` and no alias: a caller that has one writes `.string()`.
 - `src/` and `include/` do not include `<filesystem>`. `tests/python/test_no_std_filesystem.py` fails when one of them does.
-- The Python bindings take `str`, `bytes` or `os.PathLike` and return `pathlib.Path`, as before; `src/bindings/python/path_caster.hpp` is nanobind's `stl/filesystem.h` caster made for `stb::path`.
+- The Python bindings take `str`, `bytes` or `os.PathLike` and return `pathlib.Path`, as before; `include/stb/nanobind/path.hpp` is nanobind's `stl/filesystem.h` caster made for `stb::path`; it is installed with the SDK, so a binding built on libstb includes it instead of keeping its own copy.
 - `font::system_fonts` walks the folders with `iterdir`, `stat` and `resolve` (symbolic links to folders are followed, 8 levels deep at most). `resolve()` of a path that does not exist is empty, where `weakly_canonical` kept it: the code keeps the unresolved path in that case.
 
 ## Consequences

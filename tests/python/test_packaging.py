@@ -42,6 +42,8 @@ def test_the_cpp_sdk_is_one_install_prefix_inside_the_package():
 def test_the_headers_and_cmake_files_for_c_plus_plus_users_are_there():
     assert (pathlib.Path(stb.get_include_dir()) / "stb.h").is_file()
     assert (pathlib.Path(stb.get_include_dir()) / "stb" / "export.hpp").is_file()
+    # the nanobind caster for stb::path: bindings built on libstb (novasvg) include it
+    assert (pathlib.Path(stb.get_include_dir()) / "stb" / "nanobind" / "path.hpp").is_file()
     assert (pathlib.Path(stb.get_cmake_dir()) / "libstbConfig.cmake").is_file()
 
 

@@ -1,5 +1,5 @@
 #include <nanobind/ndarray.h>
-#include "path_caster.hpp"
+#include "stb/nanobind/path.hpp"
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>

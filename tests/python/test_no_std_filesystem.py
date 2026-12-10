@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # the files that say it in a comment, and the caster that names the type it replaces
-ALLOWED = {ROOT / "include" / "stb" / "path.hpp", ROOT / "src" / "bindings" / "python" / "path_caster.hpp"}
+ALLOWED = {ROOT / "include" / "stb" / "path.hpp", ROOT / "include" / "stb" / "nanobind" / "path.hpp"}
 
 
 def test_include_and_src_do_not_use_std_filesystem():

@@ -1,6 +1,7 @@
 // nanobind caster for stb::path: a str, bytes or os.PathLike comes in, a pathlib.Path goes out (what nanobind/stl/filesystem.h does
 // for std::filesystem::path, which libstb no longer uses: ADR-0005). The text of an stb::path is UTF-8 with '/' separators.
-// pathlib.Path is imported with module_::import_, as nanobind 2.x does: nb::detail::import_cache exists only from nanobind 3.0 on,
+// Part of the installed SDK so that a binding built on libstb (novasvg) uses this caster and does not keep a copy of it; it needs
+// nanobind's headers, which the including project provides. pathlib.Path is imported with module_::import_, as nanobind 2.x does: nb::detail::import_cache exists only from nanobind 3.0 on,
 // and pyproject.toml accepts nanobind>=2.0.0 (the cp39 wheel gets a 2.x).
 #pragma once
 
