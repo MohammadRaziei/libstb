@@ -1,4 +1,4 @@
-"""Superpixels: SLIC, SLICO, SNIC and SICLE through Image.superpixels / libstb.superpixels and the SuperpixelMap."""
+"""Superpixels: SLIC, SLICO, SNIC and SICLE through Image.superpixels / libstb.superpixels and the RegionMap."""
 
 import pytest
 np = pytest.importorskip("numpy")  # the tests below need numpy: without it this module is skipped
@@ -80,35 +80,6 @@ def test_gray_images_work_and_the_alpha_channel_is_ignored():
     rgba = np.dstack([rgb, np.tile(np.arange(40, dtype=np.uint8) * 6, (30, 1))])
     assert np.array_equal(stb.Image(rgb).superpixels(count=30).labels, stb.Image(rgba).superpixels(count=30).labels)
     assert noise(30, 40, 1).superpixels(count=20).count >= 1
-
-
-def test_boundaries_overlay_and_mean_color():
-    img = quadrants(40)
-    sp = img.superpixels(count=16)
-    b = np.asarray(sp.boundaries((10, 20, 30, 255)))
-    assert b.shape == (40, 40, 4) and set(np.unique(b[..., 3])) <= {0, 255}
-    ov = np.asarray(sp.overlay(img, "#ffffff"))
-    assert ov.shape == (40, 40, 3) and (ov == 255).all(axis=2).any()
-    gray = stb.Image(np.arange(1600, dtype=np.uint8).reshape(40, 40, 1))
-    assert np.asarray(sp.overlay(gray)).shape == (40, 40, 3)  # gray becomes RGB so that the colour shows
-    assert np.asarray(sp.mean_color(gray)).shape == (40, 40, 1)
-    with pytest.raises(ValueError):
-        sp.mean_color(noise(41, 40))
-
-
-def test_the_labels_view_keeps_the_map_alive():
-    labels = noise(30, 30).superpixels(count=9).labels
-    import gc
-    gc.collect()
-    assert labels.shape == (30, 30) and labels.max() >= 0
-
-
-def test_label_lookup_and_repr():
-    sp = noise(20, 30).superpixels(count=6)
-    assert sp.label(0, 0) == sp.labels[0, 0] and sp.label(29, 19) == sp.labels[19, 29]
-    assert "30x20" in repr(sp)
-    with pytest.raises(IndexError):
-        sp.label(30, 0)
 
 
 @pytest.mark.parametrize("bad", [dict(count=0), dict(compactness=0.0), dict(iterations=0), dict(method="nope"),

@@ -13,7 +13,9 @@ A superpixel is a small compact region of a picture whose pixels look alike. A p
 
 <Compare size={220} items={[
   { src: 'img/examples/superpixels/borders.png', label: 'borders (SLICO)' },
+  { src: 'img/examples/superpixels/thick_borders.png', label: 'borders, 3 pixels wide' },
   { src: 'img/examples/superpixels/mean_color.png', label: 'mean color of each region' },
+  { src: 'img/examples/superpixels/colorized.png', label: 'a color for each region' },
   { src: 'img/examples/superpixels/squarer.png', label: 'SLIC, compactness 30' },
 ]} />
 
@@ -28,12 +30,29 @@ A superpixel is a small compact region of a picture whose pixels look alike. A p
 
 ## The result
 
-The result is a map of which region every pixel is in, with:
+The result is a `RegionMap` (`stb::region_map` in C++, which is also called `superpixel_map`): the region every pixel is in. It is not tied to superpixels, so what follows works on any map of labels, also one that you make yourself. It has:
 
 - `count`, the number of regions, and `label(x, y)`, the region of a pixel;
-- `boundaries(color)`, an RGBA image that is transparent except where a region ends;
-- `overlay(img, color)`, the picture with the borders drawn in (red by default; a gray picture becomes RGB);
-- `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone.
+- `borders()`, how the borders between the regions are drawn: `draw(img)` puts them on a picture (a gray picture becomes RGB) and `layer()` is an RGBA image that is transparent except where a region ends;
+- `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone, and `mean_colors(img)`, the same means as numbers, one per region and not rounded;
+- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python an array with the columns area, x, y, width, height, cx, cy), and `mask(region)`, a gray image that is 255 inside one region;
+- `colorize()`, every region in a color of its own, or `colorize(palette)` with your colors.
+
+## Borders
+
+`borders()` gives a small builder with a color and a width, and `draw(img)` or `layer()` does the work. In C++ the settings chain in any order, in Python they are the arguments of `borders`:
+
+```cpp
+const stb::image pic = regions.borders().color(stb::color(0, 255, 160)).width(3).draw(img);
+```
+
+```python
+pic = regions.borders(color=(0, 255, 160), width=3).draw(img)
+```
+
+The default is a red line one pixel wide. `width` is the width of the line in pixels, 1 or more. With 1 a pixel is on the border when its right or lower neighbor is in another region, so the line lies on the left or upper side of the edge. With more, that line is grown by a disk of that diameter: the border is centred on the edge (for an odd width the extra pixel is on the left or upper side) and its ends are round. The alpha of `color` blends the border into the picture in `draw`, and is the alpha of the line in `layer`. The map must outlive the builder: in C++ a temporary map is refused when it compiles.
+
+You can also build the map yourself. In C++ `stb::region_map(labels, count)` takes a one-channel `mat32i`; in Python `stb.RegionMap(labels, count=None)` takes an `int32` array of shape (H, W) and copies it. Every label must be in `[0, count)`; `count` is the largest label plus one when it is left out. All the calls above work on such a map.
 
 ## API at a glance
 
@@ -41,6 +60,11 @@ The result is a map of which region every pixel is in, with:
   ['Cut a picture', '`stb.superpixels(img, count=, compactness=, method=)`', '`stb::superpixel(img, count).method(...).compactness(...).run()`'],
   ['The methods', '`"slico"`, `"slic"`, `"snic"`, `"sicle"`', '`stb::superpixel_method::slico`, `slic`, `snic`, `sicle`'],
   ['Count, label of a pixel', '`regions.count`, `regions.label(x, y)`', '`regions.count()`, `regions.label(x, y)`'],
-  ['Borders', '`regions.overlay(img, color)`, `regions.boundaries(color)`', '`regions.overlay(img, color)`, `regions.boundaries(color)`'],
-  ['Mean colors', '`regions.mean_color(img)`', '`regions.mean_color(img)`'],
+  ['Borders on the picture', '`regions.borders(color=, width=).draw(img)`', '`regions.borders().color(c).width(n).draw(img)`'],
+  ['Borders as a layer', '`regions.borders(color=, width=).layer()`', '`regions.borders().color(c).width(n).layer()`'],
+  ['Mean colors', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
+  ['Size, box, centroid', '`regions.stats()` (a float64 array, one row per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
+  ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
+  ['A color per region', '`regions.colorize(palette=None)`', '`regions.colorize()`, `regions.colorize(palette)`'],
+  ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
 ]} />

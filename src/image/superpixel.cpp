@@ -626,95 +626,6 @@ int join_small_pieces(mat32i& labels, std::size_t min_size) {
 
 }  // namespace
 
-// ----------------------------------------------------------------------------------- the map
-
-superpixel_map::superpixel_map(mat32i labels, int count) : labels_(std::move(labels)), count_(count) {
-    if (!labels_.empty() && labels_.channels() != 1) throw std::invalid_argument("labels must have one channel");
-    if (count < 1) throw std::invalid_argument("count must be >= 1");
-    for (const std::int32_t v : labels_)
-        if (v < 0 || v >= count) throw std::invalid_argument("every label must be in [0, count)");
-}
-
-superpixel_map superpixel_map::copy() const {
-    superpixel_map m;
-    m.labels_ = labels_.copy();
-    m.count_ = count_;
-    return m;
-}
-
-image8u superpixel_map::boundaries(const color& c) const {
-    if (empty()) return image8u();
-    const int w = width(), h = height();
-    image8u out(w, h, pixel_format::rgba);
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            const std::int32_t l = labels_(x, y);
-            if ((x + 1 < w && labels_(x + 1, y) != l) || (y + 1 < h && labels_(x, y + 1) != l)) {
-                out(x, y, 0) = c.r();
-                out(x, y, 1) = c.g();
-                out(x, y, 2) = c.b();
-                out(x, y, 3) = c.a();
-            }
-        }
-    }
-    return out;
-}
-
-image8u superpixel_map::overlay(const mat8u& src, const color& c) const {
-    if (src.width() != width() || src.height() != height())
-        throw std::invalid_argument("src must have the size of the label map");
-    if (empty()) return image8u();
-    const int ch = src.channels();
-    if (ch > 4) throw std::invalid_argument("src must have at most 4 channels");
-    const bool alpha = ch == 2 || ch == 4;
-    image8u out(width(), height(), alpha ? pixel_format::rgba : pixel_format::rgb);
-    const int oc = out.channels();
-    for (int y = 0; y < height(); ++y) {
-        for (int x = 0; x < width(); ++x) {
-            const std::uint8_t* s = &src(x, y);
-            std::uint8_t* d = &out(x, y);
-            if (ch < 3) {
-                d[0] = d[1] = d[2] = s[0];
-                if (alpha) d[3] = s[1];
-            } else {
-                for (int k = 0; k < ch; ++k) d[k] = s[k];
-            }
-            const std::int32_t l = labels_(x, y);
-            if ((x + 1 < width() && labels_(x + 1, y) != l) || (y + 1 < height() && labels_(x, y + 1) != l)) {
-                d[0] = c.r();
-                d[1] = c.g();
-                d[2] = c.b();
-            }
-            (void)oc;
-        }
-    }
-    return out;
-}
-
-image8u superpixel_map::mean_color(const mat8u& src) const {
-    if (src.width() != width() || src.height() != height())
-        throw std::invalid_argument("src must have the size of the label map");
-    if (src.channels() > 4) throw std::invalid_argument("src must have at most 4 channels");
-    if (empty()) return image8u();
-    const std::size_t ch = std::size_t(src.channels());
-    std::vector<std::uint64_t> sum(std::size_t(count_) * ch, 0), n(std::size_t(count_), 0);
-    const std::size_t N = labels_.size();
-    const std::int32_t* L = labels_.data();
-    const std::uint8_t* s = src.data();
-    for (std::size_t p = 0; p < N; ++p) {
-        const std::size_t l = std::size_t(L[p]);
-        ++n[l];
-        for (std::size_t k = 0; k < ch; ++k) sum[l * ch + k] += s[p * ch + k];
-    }
-    image8u out(width(), height(), pixel_format_from_channels(src.channels()));
-    std::uint8_t* d = out.data();
-    for (std::size_t p = 0; p < N; ++p) {
-        const std::size_t l = std::size_t(L[p]);
-        for (std::size_t k = 0; k < ch; ++k) d[p * ch + k] = std::uint8_t((sum[l * ch + k] + n[l] / 2) / n[l]);
-    }
-    return out;
-}
-
 // ----------------------------------------------------------------------------------- the entry point
 
 superpixel::superpixel(const mat8u& src, int count) : src_(&src) {
@@ -760,14 +671,14 @@ superpixel& superpixel::removal_rate(float rate) & {
     return *this;
 }
 
-superpixel_map superpixel::run() const {
+region_map superpixel::run() const {
     const mat8u& src = *src_;
     const detail::superpixel_params& opt = p_;
     const mat32f lab = to_lab(src);
     if (opt.method == superpixel_method::sicle) {
         int regions = 0;
         mat32i labels = run_sicle(lab, opt, regions);
-        return superpixel_map(std::move(labels), regions);
+        return region_map(std::move(labels), regions);
     }
     const grid g = make_grid(src.width(), src.height(), opt.count);
     const std::vector<seed> seeds = make_seeds(lab, g);
@@ -779,7 +690,7 @@ superpixel_map superpixel::run() const {
         count = join_small_pieces(labels, std::max<std::size_t>(1, std::size_t(0.25f * g.area)));
     else
         count = relabel(labels, seeds.size());
-    return superpixel_map(std::move(labels), count);
+    return region_map(std::move(labels), count);
 }
 
 }  // namespace stb

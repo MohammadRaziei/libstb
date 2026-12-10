@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -35,7 +36,7 @@ stb::image8u noise(int w, int h, stb::pixel_format f) {
 }
 
 // every label is one 4-connected piece
-bool all_connected(const stb::superpixel_map& m) {
+bool all_connected(const stb::region_map& m) {
     const int w = m.width(), h = m.height();
     std::vector<char> seen(std::size_t(w) * std::size_t(h), 0);
     std::vector<int> pieces_of(std::size_t(m.count()), 0);
@@ -64,7 +65,7 @@ bool all_connected(const stb::superpixel_map& m) {
     return true;
 }
 
-bool labels_equal(const stb::superpixel_map& a, const stb::superpixel_map& b) {
+bool labels_equal(const stb::region_map& a, const stb::region_map& b) {
     return a.width() == b.width() && a.height() == b.height() && a.count() == b.count() &&
            std::memcmp(a.labels().data(), b.labels().data(), a.labels().size_bytes()) == 0;
 }
@@ -77,7 +78,7 @@ const stb::superpixel_method methods[] = {stb::superpixel_method::slic, stb::sup
 UTEST(libstb_superpixel_tests, test_every_method_labels_every_pixel_with_connected_regions_near_the_requested_count) {
     const stb::image8u img = noise(96, 80, stb::pixel_format::rgb);
     for (const stb::superpixel_method me : methods) {
-        const stb::superpixel_map sp = stb::superpixel(img, 100).method(me).run();
+        const stb::region_map sp = stb::superpixel(img, 100).method(me).run();
         ASSERT_EQ(96, sp.width());
         ASSERT_EQ(80, sp.height());
         EXPECT_TRUE(sp.count() >= 50 && sp.count() <= 200);
@@ -89,7 +90,7 @@ UTEST(libstb_superpixel_tests, test_every_method_labels_every_pixel_with_connect
 UTEST(libstb_superpixel_tests, test_regions_do_not_cross_the_borders_between_flat_colours) {
     const stb::image8u img = quadrants(80, 80);
     for (const stb::superpixel_method me : methods) {
-        const stb::superpixel_map sp = stb::superpixel(img, 64).method(me).run();
+        const stb::region_map sp = stb::superpixel(img, 64).method(me).run();
         const stb::image8u mean = sp.mean_color(img);
         // a region holding two colours would have a mean that is neither
         EXPECT_EQ(0, std::memcmp(mean.data(), img.data(), img.size_bytes()));
@@ -100,7 +101,7 @@ UTEST(libstb_superpixel_tests, test_the_result_does_not_depend_on_the_number_of_
     const stb::image8u img = noise(160, 120, stb::pixel_format::rgb);
     for (const stb::superpixel_method me : methods) {
         const stb::superpixel sp = std::move(stb::superpixel(img, 400).method(me));
-        stb::superpixel_map one;
+        stb::region_map one;
         {
             stb::thread_scope threads(1);
             one = sp.run();
@@ -129,7 +130,7 @@ UTEST(libstb_superpixel_tests, test_tiny_images_and_huge_counts_are_fine) {
     const stb::image8u three = noise(3, 3, stb::pixel_format::rgb);
     for (const stb::superpixel_method me : methods) {
         EXPECT_EQ(1, stb::superpixel(one, 400).method(me).run().count());
-        const stb::superpixel_map sp = stb::superpixel(three, 400).method(me).run();
+        const stb::region_map sp = stb::superpixel(three, 400).method(me).run();
         EXPECT_TRUE(sp.count() >= 1 && sp.count() <= 9);
         EXPECT_TRUE(all_connected(sp));
     }
@@ -156,8 +157,8 @@ UTEST(libstb_superpixel_tests, test_bad_arguments_throw_at_the_call_that_gives_t
 
 UTEST(libstb_superpixel_tests, test_the_settings_chain_in_any_order_on_a_temporary_and_on_a_named_builder) {
     const stb::image8u img = noise(64, 48, stb::pixel_format::rgb);
-    const stb::superpixel_map a = stb::superpixel(img, 40).method(stb::superpixel_method::slic).compactness(15.0f).iterations(3).run();
-    const stb::superpixel_map b = stb::superpixel(img, 40).iterations(3).compactness(15.0f).method(stb::superpixel_method::slic).run();
+    const stb::region_map a = stb::superpixel(img, 40).method(stb::superpixel_method::slic).compactness(15.0f).iterations(3).run();
+    const stb::region_map b = stb::superpixel(img, 40).iterations(3).compactness(15.0f).method(stb::superpixel_method::slic).run();
     stb::superpixel named(img, 40);
     named.method(stb::superpixel_method::slic).compactness(15.0f).iterations(3);
     EXPECT_TRUE(labels_equal(a, b));
@@ -166,46 +167,8 @@ UTEST(libstb_superpixel_tests, test_the_settings_chain_in_any_order_on_a_tempora
     EXPECT_TRUE(!labels_equal(a, stb::superpixel(img, 40).method(stb::superpixel_method::slic).compactness(1.0f).iterations(3).run()));
     // run() can be repeated, and the connectivity switch is honoured
     EXPECT_TRUE(labels_equal(named.run(), named.run()));
-    const stb::superpixel_map loose = stb::superpixel(img, 40).method(stb::superpixel_method::slic).enforce_connectivity(false).run();
+    const stb::region_map loose = stb::superpixel(img, 40).method(stb::superpixel_method::slic).enforce_connectivity(false).run();
     EXPECT_TRUE(loose.count() >= 1);
-}
-
-UTEST(libstb_superpixel_tests, test_the_map_checks_its_labels_and_copies_explicitly) {
-    stb::mat32i labels(2, 2, 1, std::vector<std::int32_t>{0, 1, 1, 2});
-    const stb::superpixel_map ok(labels.copy(), 3);
-    EXPECT_EQ(3, ok.count());
-    EXPECT_EQ(2, ok.label(1, 1));
-    ASSERT_THROWS(stb::superpixel_map(labels.copy(), 2), std::invalid_argument);  // label 2 is not below 2
-    ASSERT_THROWS(stb::superpixel_map(labels.copy(), 0), std::invalid_argument);
-    ASSERT_THROWS(stb::superpixel_map(stb::mat32i(2, 2, 3), 3), std::invalid_argument);  // three channels
-    const stb::superpixel_map c = ok.copy();
-    EXPECT_TRUE(c.labels().data() != ok.labels().data());
-    EXPECT_TRUE(labels_equal(c, ok));
-}
-
-UTEST(libstb_superpixel_tests, test_boundaries_overlay_and_mean_color) {
-    // two regions: the left column and the right column of a 2x2 image
-    const stb::superpixel_map sp(stb::mat32i(2, 2, 1, std::vector<std::int32_t>{0, 1, 0, 1}), 2);
-    const stb::image8u b = sp.boundaries(stb::color(10, 20, 30, 255));
-    ASSERT_EQ(2, b.width());
-    EXPECT_TRUE(b.format() == stb::pixel_format::rgba);
-    EXPECT_EQ(10, int(b(0, 0, 0)));  // the left column ends a region
-    EXPECT_EQ(255, int(b(0, 1, 3)));
-    EXPECT_EQ(0, int(b(1, 0, 3)));   // the right column ends the image, not a region: transparent
-
-    const stb::image8u gray(2, 2, stb::pixel_format::gray, std::vector<std::uint8_t>{10, 100, 30, 200});
-    const stb::image8u ov = sp.overlay(gray, stb::color(255, 0, 0));
-    EXPECT_TRUE(ov.format() == stb::pixel_format::rgb);  // gray becomes RGB so that the colour shows
-    EXPECT_EQ(255, int(ov(0, 0, 0)));
-    EXPECT_EQ(0, int(ov(0, 0, 1)));
-    EXPECT_EQ(100, int(ov(1, 0, 0)));  // untouched pixels are the gray value
-
-    const stb::image8u mean = sp.mean_color(gray);
-    EXPECT_EQ(20, int(mean(0, 0)));  // (10 + 30) / 2
-    EXPECT_EQ(20, int(mean(0, 1)));
-    EXPECT_EQ(150, int(mean(1, 0)));  // (100 + 200) / 2
-    ASSERT_THROWS(sp.mean_color(stb::image8u(3, 2, stb::pixel_format::gray)), std::invalid_argument);
-    ASSERT_THROWS(sp.overlay(stb::image8u(2, 3, stb::pixel_format::gray)), std::invalid_argument);
 }
 
 // ------------------------------------------------------------------------------------------------- sicle
@@ -241,7 +204,7 @@ UTEST(libstb_superpixel_tests, test_sicle_makes_exactly_the_number_of_regions_as
     // 20 is as few regions as there are blocks: a block can be lost then, as it can with any method that drops seeds, so only
     // the count and the connectivity are checked; from 3 times as many regions on, no block is lost
     for (int count : {20, 60, 150}) {
-        const stb::superpixel_map sp = stb::superpixel(img, count).method(stb::superpixel_method::sicle).run();
+        const stb::region_map sp = stb::superpixel(img, count).method(stb::superpixel_method::sicle).run();
         EXPECT_EQ(count, sp.count());  // not "about": every seed keeps its own region
         EXPECT_TRUE(all_connected(sp));
         if (count < 60) continue;
@@ -294,7 +257,7 @@ UTEST(libstb_superpixel_tests, test_sicle_of_a_picture_with_two_flat_halves_spli
     // the region borders of a 2-region result never lie inside a flat half unless both seeds are in the same half.
     stb::image8u img(8, 1, stb::pixel_format::gray);
     for (int x = 0; x < 8; ++x) img(x, 0, 0) = x < 4 ? 0 : 255;
-    const stb::superpixel_map sp = stb::superpixel(img, 2).method(stb::superpixel_method::sicle).oversample(8).iterations(2).run();
+    const stb::region_map sp = stb::superpixel(img, 2).method(stb::superpixel_method::sicle).oversample(8).iterations(2).run();
     ASSERT_EQ(2, sp.count());
     EXPECT_TRUE(all_connected(sp));
     int changes = 0;

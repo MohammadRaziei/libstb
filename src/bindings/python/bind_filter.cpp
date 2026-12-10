@@ -190,7 +190,7 @@ stb::mat32f kernel_with_gil(nb::handle h) {
 
 // ---- the region map as a Python object
 nb::object labels_view(nb::handle self) {
-    const stb::superpixel_map& m = nb::cast<const stb::superpixel_map&>(self);
+    const stb::region_map& m = nb::cast<const stb::region_map&>(self);
     if (m.empty()) throw std::invalid_argument("the map is empty");
     const std::size_t shape[2] = {std::size_t(m.height()), std::size_t(m.width())};
     return nb::cast(nb::ndarray<nb::numpy, const std::int32_t, nb::ndim<2>>(m.labels().data(), 2, shape, self));  // read-only view; keeps the map alive
@@ -645,18 +645,19 @@ auto with_gil(F&& f) {
     return f();
 }
 
-// The statistics of the pieces as a float64 array (count, 7): area, x, y, width, height, cx, cy.
-nb::object stats_array(const stb::components& c) {
-    auto* data = new std::vector<double>(std::max<std::size_t>(1, c.stats.size() * 7));
-    for (std::size_t i = 0; i < c.stats.size(); ++i) {
-        const stb::component_stat& s = c.stats[i];
+// The statistics of the pieces (or of the regions of a RegionMap) as a float64 array (count, 7): area, x, y, width, height, cx, cy.
+nb::object stats_array(const std::vector<stb::component_stat>& stats) {
+    auto* data = new std::vector<double>(std::max<std::size_t>(1, stats.size() * 7));
+    for (std::size_t i = 0; i < stats.size(); ++i) {
+        const stb::component_stat& s = stats[i];
         const double v[7] = {double(s.area), double(s.x), double(s.y), double(s.width), double(s.height), double(s.cx), double(s.cy)};
         for (std::size_t k = 0; k < 7; ++k) (*data)[i * 7 + k] = v[k];
     }
     nb::capsule owner(data, [](void* p) noexcept { delete static_cast<std::vector<double>*>(p); });
-    const std::size_t shape[2] = {c.stats.size(), 7};
+    const std::size_t shape[2] = {stats.size(), 7};
     return nb::cast(nb::ndarray<nb::numpy, double, nb::ndim<2>>(data->data(), 2, shape, owner));
 }
+nb::object stats_array(const stb::components& c) { return stats_array(c.stats); }
 
 // The sixteen functions that change their argument: one name for an Image, a uint8 array and a float32 array, and a method of Image.
 // Each lambda is written once (polybind::def_dispatch makes the overloads); it gives its argument back, so calls chain.
@@ -959,45 +960,126 @@ void bind_filter(nb::module_& m) {
                  "dx"_a, "dy"_a, "sqrt(dx**2 + dy**2) of two float32 arrays of the same shape (the result of sobel()).");
 
     // ---- superpixels
-    nb::class_<stb::superpixel_map>(m, "SuperpixelMap",
-                                    "The regions of an image: a label for every pixel, 0 .. count - 1, each region one\n"
-                                    "connected piece. Made by superpixels() or Image.superpixels().")
-        .def_prop_ro("width", &stb::superpixel_map::width)
-        .def_prop_ro("height", &stb::superpixel_map::height)
-        .def_prop_ro("count", &stb::superpixel_map::count, "How many regions there are.")
+    nb::class_<stb::region_borders>(m, "RegionBorders",
+                                        "How the borders between the regions are drawn: made by RegionMap.borders(color, width).\n"
+                                        "draw(src) puts them on a picture, layer() is a transparent RGBA image of its own.")
+        .def(
+            "draw",
+            [](const stb::region_borders& b, const stb::image& src) -> stb::image {
+                nb::gil_scoped_release release;
+                return b.draw(src);
+            },
+            "src"_a,
+            "`src` with the borders drawn in: the color is blended in by its alpha (255 replaces the pixels) and the alpha\n"
+            "channel of `src` is kept. A gray image becomes RGB. ValueError if `src` is not the size of the map.")
+        .def(
+            "layer", [](const stb::region_borders& b) -> stb::image { return b.layer(); },
+            "An RGBA Image of the size of the map, transparent except on the border pixels, which have the color.");
+
+    nb::class_<stb::region_map>(m, "RegionMap",
+                                    "The regions of an image: a label for every pixel, 0 .. count - 1 (a region is whatever carries a\n"
+                                    "label, not necessarily one piece). Made by superpixels() or Image.superpixels(), or from your own labels:\n"
+                                    "RegionMap(labels, count=None).")
+        .def(
+            "__init__",
+            [](stb::region_map* self, nb::ndarray<const std::int32_t, nb::ndim<2>, nb::c_contig, nb::device::cpu> labels, std::optional<int> count) {
+                const std::size_t h = labels.shape(0), w = labels.shape(1);
+                if (h == 0 || w == 0) throw std::invalid_argument("labels must not be empty");
+                if (h > std::size_t(std::numeric_limits<int>::max()) || w > std::size_t(std::numeric_limits<int>::max()))
+                    throw std::invalid_argument("labels is too large");
+                const std::int32_t* v = labels.data();
+                std::vector<std::int32_t> values(v, v + h * w);
+                int n = 1;
+                if (count) {
+                    n = *count;
+                } else {
+                    const std::int32_t top = *std::max_element(values.begin(), values.end());
+                    if (top >= 0) n = int(top) + 1;  // a negative label is refused below, with the others
+                }
+                new (self) stb::region_map(stb::mat32i(int(w), int(h), 1, std::move(values)), n);
+            },
+            "labels"_a, "count"_a = nb::none(),
+            "From an int32 array of shape (H, W): the region of every pixel. `count` is how many regions there are\n"
+            "(default: the largest label + 1); every label must be in [0, count). The array is copied.")
+        .def_prop_ro("width", &stb::region_map::width)
+        .def_prop_ro("height", &stb::region_map::height)
+        .def_prop_ro("count", &stb::region_map::count, "How many regions there are.")
         .def_prop_ro("labels", [](nb::handle self) { return labels_view(self); },
                      "The label of every pixel as a read-only int32 array of shape (H, W) (a view: no copy).")
         .def(
             "label",
-            [](const stb::superpixel_map& map, int x, int y) {
+            [](const stb::region_map& map, int x, int y) {
                 if (x < 0 || y < 0 || x >= map.width() || y >= map.height()) throw nb::index_error("pixel out of range");
                 return map.label(x, y);
             },
             "x"_a, "y"_a, "The region of pixel (x, y).")
         .def(
-            "boundaries",
-            [](const stb::superpixel_map& map, nb::handle color) -> stb::image {
-                return map.boundaries(color.is_valid() && !color.is_none() ? text_colour(color) : stb::color(255, 0, 0));
+            "borders",
+            [](const stb::region_map& map, nb::handle color, int width) {
+                stb::region_borders b = map.borders();
+                if (color.is_valid() && !color.is_none()) b.color(text_colour(color));
+                b.width(width);
+                return b;
             },
-            "color"_a = nb::none(), "An RGBA Image, transparent except for the pixels where a region ends, which are `color` (red by default).")
-        .def(
-            "overlay",
-            [](const stb::superpixel_map& map, const stb::image& src, nb::handle color) -> stb::image {
-                const stb::color c = color.is_valid() && !color.is_none() ? text_colour(color) : stb::color(255, 0, 0);
-                nb::gil_scoped_release release;
-                return map.overlay(src, c);
-            },
-            "src"_a, "color"_a = nb::none(), "`src` with the region borders drawn in `color` (red by default). A gray image becomes RGB.")
+            nb::keep_alive<0, 1>(), "color"_a = nb::none(), "width"_a = 1,
+            "How the region borders are drawn: a RegionBorders with draw(src) and layer(). `color` is the color of the\n"
+            "line (red by default; its alpha blends it in) and `width` is the width of the line in pixels, >= 1. With 1 the\n"
+            "line is the pixels whose right or lower neighbour is another region; with more, that line grown by a disk of that\n"
+            "diameter, so it is centred on the border and has round ends.")
         .def(
             "mean_color",
-            [](const stb::superpixel_map& map, const stb::image& src) -> stb::image {
+            [](const stb::region_map& map, const stb::image& src) -> stb::image {
                 nb::gil_scoped_release release;
                 return map.mean_color(src);
             },
             "src"_a, "`src` with every pixel replaced by the mean of its region.")
-        .def("copy", &stb::superpixel_map::copy)
-        .def("__repr__", [](const stb::superpixel_map& map) {
-            return "SuperpixelMap(" + std::to_string(map.width()) + "x" + std::to_string(map.height()) + ", " +
+        .def(
+            "mean_colors",
+            [](const stb::region_map& map, const stb::image& src) {
+                stb::mat32f means;
+                {
+                    nb::gil_scoped_release release;
+                    means = map.mean_colors(src);
+                }
+                if (means.empty()) throw std::invalid_argument("the map is empty");
+                const std::size_t n = std::size_t(means.width()), c = std::size_t(means.channels());
+                auto* owned = new std::vector<float>(means.data(), means.data() + n * c);
+                nb::capsule owner(owned, [](void* p) noexcept { delete static_cast<std::vector<float>*>(p); });
+                const std::size_t shape[2] = {n, c};
+                return nb::ndarray<nb::numpy, float>(owned->data(), 2, shape, owner);
+            },
+            "src"_a, "The mean of every region, per channel and not rounded, as a float32 array of shape (count, channels).")
+        .def(
+            "stats", [](const stb::region_map& map) { return stats_array(map.stats()); },
+            "The size of every region and its bounding box and centroid, as a float64 array of shape (count, 7) with the\n"
+            "columns area, x, y, width, height, cx, cy (the same as the stats of connected_components). Row r is region r;\n"
+            "a region with no pixel is all zeros.")
+        .def(
+            "mask",
+            [](const stb::region_map& map, int region) -> stb::image {
+                nb::gil_scoped_release release;
+                return map.mask(region);
+            },
+            "region"_a, "A gray Image: 255 on the pixels of `region`, 0 elsewhere. IndexError unless 0 <= region < count.")
+        .def(
+            "colorize",
+            [](const stb::region_map& map, nb::handle palette) -> stb::image {
+                if (palette.is_valid() && !palette.is_none()) {
+                    std::vector<stb::color> colours;
+                    for (nb::handle item : palette) colours.push_back(text_colour(item));
+                    nb::gil_scoped_release release;
+                    return map.colorize(colours);
+                }
+                nb::gil_scoped_release release;
+                return map.colorize();
+            },
+            "palette"_a = nb::none(),
+            "An RGB Image in which every region has a color of its own. Without `palette` the colors go round the hue\n"
+            "circle by the golden angle, so regions with close labels differ; with a sequence of colors region r gets\n"
+            "palette[r % len(palette)].")
+        .def("copy", &stb::region_map::copy)
+        .def("__repr__", [](const stb::region_map& map) {
+            return "RegionMap(" + std::to_string(map.width()) + "x" + std::to_string(map.height()) + ", " +
                    std::to_string(map.count()) + " regions)";
         });
 
@@ -1011,7 +1093,7 @@ void bind_filter(nb::module_& m) {
         "`enforce_connectivity` merges the small detached pieces slic and slico can leave; `oversample` (sicle: the number\n"
         "of seeds it starts from, 0 is automatic) and `removal_rate` (sicle: the share of the seeds dropped per run, in\n"
         "[0, 1), 0 follows `iterations`; 0.63 is DISF) are for sicle. The same Image and arguments give the same\n"
-        "SuperpixelMap on every number of threads. Returns a SuperpixelMap.";
+        "RegionMap on every number of threads. Returns a RegionMap.";
     const auto make = [](const stb::image& img, int count, float compactness, std::optional<int> iterations, nb::handle method,
                          bool enforce, int oversample, float removal_rate) {
         const stb::superpixel_method me = method_of(method);

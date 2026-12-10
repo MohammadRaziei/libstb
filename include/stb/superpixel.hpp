@@ -5,10 +5,10 @@
 // feature grid for a model.
 //
 //   image8u img = image8u::decode(bytes, size);
-//   superpixel_map sp = stb::superpixel(img, 300).run();          // SLICO by default
-//   superpixel_map sn = stb::superpixel(img, 300).method(superpixel_method::snic).compactness(20).run();
+//   region_map sp = stb::superpixel(img, 300).run();               // SLICO by default
+//   region_map sn = stb::superpixel(img, 300).method(superpixel_method::snic).compactness(20).run();
 //   image8u mosaic = sp.mean_color(img);                          // every region in its mean colour
-//   image8u lines = sp.overlay(img, color(255, 255, 0));          // region borders on the picture
+//   image8u lines = sp.borders().color(color(255, 255, 0)).width(2).draw(img);   // region borders on the picture
 //   int region_of_pixel = sp.label(x, y);                         // 0 .. sp.count() - 1
 //
 // The algorithms are SLIC and SLICO (Achanta et al., "SLIC Superpixels Compared to State-of-the-Art
@@ -23,11 +23,13 @@
 
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "stb/color.hpp"
 #include "stb/export.hpp"
 #include "stb/image.hpp"
 #include "stb/mat.hpp"
+#include "stb/region_map.hpp"
 
 namespace stb {
 
@@ -52,52 +54,13 @@ struct superpixel_params {  // the settings of a superpixel builder; the default
 };
 }  // namespace detail
 
-// The regions of an image: a label for every pixel, 0 .. count() - 1, each label one connected area (4-neighbours,
-// unless enforce_connectivity was off). Move-only like the arrays it holds; copy() says so.
-class STB_API superpixel_map {
-public:
-    superpixel_map() = default;
-    // From a label map that you made yourself. Throws invalid_argument unless labels has one channel, count
-    // >= 1 and every label is in [0, count).
-    superpixel_map(mat32i labels, int count);
-
-    superpixel_map(superpixel_map&&) noexcept = default;
-    superpixel_map& operator=(superpixel_map&&) noexcept = default;
-    superpixel_map(const superpixel_map&) = delete;             // copies are explicit:
-    superpixel_map& operator=(const superpixel_map&) = delete;  // see copy()
-    ~superpixel_map() = default;
-
-    superpixel_map copy() const;
-
-    bool empty() const noexcept { return labels_.empty(); }
-    int width() const noexcept { return labels_.width(); }
-    int height() const noexcept { return labels_.height(); }
-    // How many regions there are.
-    int count() const noexcept { return count_; }
-    // The label of every pixel: a one-channel mat32i of the image's size.
-    const mat32i& labels() const noexcept { return labels_; }
-    // The region of pixel (x, y), unchecked like mat::operator().
-    std::int32_t label(int x, int y) const noexcept { return labels_(x, y); }
-
-    // The pixels where a region ends: those whose right or lower neighbour has another label, in `c` on a
-    // transparent RGBA image of the map's size.
-    image8u boundaries(const color& c = color(255, 0, 0)) const;
-    // `src` with its region borders drawn in `c` (the colour channels of the border pixels are replaced, an alpha
-    // channel is kept). A gray image becomes RGB. Throws invalid_argument if src is not the map's size.
-    image8u overlay(const mat8u& src, const color& c = color(255, 0, 0)) const;
-    // `src` with every pixel replaced by the mean of its region, per channel (rounded). Same format as src.
-    // Throws invalid_argument if src is not the map's size or has more than 4 channels.
-    image8u mean_color(const mat8u& src) const;
-
-private:
-    mat32i labels_;
-    int count_ = 0;
-};
+// What superpixel() gives is a region_map; this is its name from before there was one.
+using superpixel_map = region_map;
 
 // Cuts an image into superpixels. The main parameters go in the constructor and every other setting is a call that
 // returns the builder, so they chain in any order and run() does the work:
 //
-//     superpixel_map sp = stb::superpixel(img, 400).method(superpixel_method::slic).compactness(15).iterations(5).run();
+//     region_map sp = stb::superpixel(img, 400).method(superpixel_method::slic).compactness(15).iterations(5).run();
 //
 // `src` (1 to 4 channels; an alpha channel is ignored; gray is read as gray) must outlive the builder: it is not copied.
 // A temporary image is refused at compile time for that reason. Deterministic: the same image and settings give the same
@@ -106,7 +69,7 @@ private:
 class STB_API superpixel {
 public:
     // `count`: about how many regions. The picture is cut into a grid of count cells and the regions start there; the
-    // result has about as many (see superpixel_map::count()). Must be >= 1. Throws for an empty image or one with more
+    // result has about as many (see region_map::count()). Must be >= 1. Throws for an empty image or one with more
     // than 4 channels.
     superpixel(const mat8u& src, int count);
     superpixel(mat8u&&, int) = delete;
@@ -142,8 +105,9 @@ public:
     superpixel&& oversample(int seeds) && { oversample(seeds); return std::move(*this); }
     superpixel&& removal_rate(float rate) && { removal_rate(rate); return std::move(*this); }
 
-    // Does the work. Can be called again, also after changing a setting.
-    superpixel_map run() const;
+    // Does the work. Can be called again, also after changing a setting. Every region is one connected piece (4-neighbours),
+    // unless enforce_connectivity was turned off.
+    region_map run() const;
 
 private:
     const mat8u* src_;
