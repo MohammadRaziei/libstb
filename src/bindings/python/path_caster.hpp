@@ -38,13 +38,16 @@ struct type_caster<stb::path> {
         PyObject* buf = PyOS_FSPath(src.ptr());
         if (buf) {
 #ifdef _WIN32
-            Py_ssize_t size = 0;
-            if (PyUnicode_Check(buf)) {
-                if (const char* s = PyUnicode_AsUTF8AndSize(buf, &size)) {
+            // PyUnicode_FSDecoder takes the str or bytes that PyOS_FSPath returned, a bytes the way os.fsdecode does (UTF-8, PEP 529).
+            PyObject* text = nullptr;
+            if (PyUnicode_FSDecoder(buf, &text)) {
+                Py_ssize_t size = 0;
+                if (const char* s = PyUnicode_AsUTF8AndSize(text, &size)) {
                     value = stb::path(std::string(s, static_cast<std::size_t>(size)));
                     success = true;
                 }
             }
+            Py_XDECREF(text);
 #else
             PyObject* native = nullptr;
             if (PyUnicode_FSConverter(buf, &native)) {

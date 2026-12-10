@@ -1,3 +1,4 @@
+import os
 import threading
 
 import pytest
@@ -78,6 +79,14 @@ def test_write_matches_to_and_ignores_the_extension(tmp_path):
     assert p.read_bytes() == src.to_tga(False)
     src.write_jpg(p, quality=70)
     assert p.read_bytes() == src.to_jpg(70)
+
+
+def test_write_takes_a_bytes_path(tmp_path):
+    # a bytes path is decoded like os.fsdecode, also on Windows, where only a str used to be accepted
+    src = Image(gradient(6, 6, 3))
+    p = tmp_path / "données-ü.png"
+    src.write_png(os.fsencode(p))
+    assert p.read_bytes() == src.to_png()
 
 
 def test_write_with_a_bad_setting_writes_nothing(tmp_path):
