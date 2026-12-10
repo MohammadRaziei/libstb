@@ -165,3 +165,99 @@ def test_colorize_gives_every_region_its_own_color_and_takes_a_palette():
     assert mine[0].tolist() == [[1, 2, 3], [4, 5, 6], [1, 2, 3]]  # region 2 goes round to palette[0]
     with pytest.raises(ValueError):
         three.colorize([])
+
+
+def test_a_region_map_from_components_has_the_background_as_region_zero():
+    mask = np.array([[255, 0, 0], [0, 0, 255]], np.uint8)
+    pieces = stb.connected_components(stb.Image(mask[:, :, None]))  # an Image is a mask, an int32 array is a map of labels
+    regions = stb.RegionMap(pieces)
+    assert regions.count == pieces.count + 1 == 3
+    assert np.asarray(regions.labels).tolist() == [[1, 0, 0], [0, 0, 2]]
+    assert regions.label(1, 0) == 0 and regions.label(2, 1) == 2
+    assert regions.stats()[0][0] == 4  # the background is region 0
+    assert (regions.stats()[1:] == pieces.stats).all()  # region i is the piece in row i - 1
+    assert np.asarray(regions.borders().layer()).shape == (2, 3, 4)  # all that is done with regions works on it
+
+
+# ---- Canvas.add_regions: an 8x2 picture in two halves. Left is red 100, 200, 100, 200 (mean 150), right is blue 40, 80, 40, 80
+# (mean 60). The border (the pixel whose right neighbour is in another region) is the column x = 3.
+
+
+def halves():
+    a = np.zeros((2, 8, 3), np.uint8)
+    a[:, 0:4:2, 0], a[:, 1:4:2, 0] = 100, 200
+    a[:, 4:8:2, 2], a[:, 5:8:2, 2] = 40, 80
+    return stb.Image(a), labelled([[0] * 4 + [1] * 4] * 2)
+
+
+def test_a_canvas_draws_borders_in_the_canvas_colour_unless_told_otherwise():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    c.set_color("white")
+    c.add_regions(regions)
+    out = c.finish().numpy()
+    assert out[:, 3].tolist() == [[255, 255, 255]] * 2
+    assert (out[:, :3] == pic.numpy()[:, :3]).all() and (out[:, 4:] == pic.numpy()[:, 4:]).all()
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions).borders("red", 2)
+    assert isinstance(item, stb.CanvasRegions)
+    out = c.finish().numpy()
+    assert [out[0, x].tolist() for x in (3, 4)] == [[255, 0, 0]] * 2
+    assert out[0, 2].tolist() == [100, 0, 0]
+
+
+def test_a_canvas_fills_regions_with_the_mean_colour_or_a_palette():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).no_borders().fill_mean()
+    out = c.finish().numpy()
+    assert (out[:, :4] == [150, 0, 0]).all() and (out[:, 4:] == [0, 0, 60]).all()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).no_borders().fill_colorize(["#010203", (4, 5, 6)])
+    out = c.finish().numpy()
+    assert out[1, 3].tolist() == [1, 2, 3] and out[0, 4].tolist() == [4, 5, 6]
+    c = stb.Canvas(pic)
+    c.add_regions(regions).no_borders().fill_colorize()
+    assert (c.finish().numpy() == regions.colorize().numpy()).all()
+
+
+def test_the_mean_is_of_the_picture_below_the_item_and_a_later_item_is_on_top():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    c.add_rect(0, 0, 8, 2).fill("white")
+    c.add_regions(regions).no_borders().fill_mean()
+    c.add_rect(0, 0, 2, 2).fill("red")
+    out = c.finish().numpy()
+    assert out[1, 5].tolist() == [255, 255, 255] and out[0, 0].tolist() == [255, 0, 0]
+
+
+def test_opacity_and_no_fill_no_borders_on_a_canvas_region_item():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).fill_mean().opacity(0.0)
+    assert (c.finish().numpy() == pic.numpy()).all()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).no_borders().no_fill()
+    assert (c.finish().numpy() == pic.numpy()).all()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).no_borders().fill_mean().opacity(0.5)
+    assert c.finish().numpy()[0, 0, 0] == 125  # halfway between 100 and the mean 150
+
+
+def test_a_canvas_checks_what_it_is_given_for_regions():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    with pytest.raises(ValueError):
+        c.add_regions(labelled([[0, 0], [0, 0]]))  # not the size of the picture
+    item = c.add_regions(regions)
+    with pytest.raises(ValueError):
+        item.borders("red", 0)
+    with pytest.raises(ValueError):
+        item.opacity(1.5)
+    with pytest.raises(ValueError):
+        item.fill_colorize([])
+    c.finish()
+    with pytest.raises(ValueError):
+        item.fill_mean()
+    with pytest.raises(ValueError):
+        c.add_regions(regions)

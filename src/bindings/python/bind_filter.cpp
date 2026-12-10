@@ -978,8 +978,8 @@ void bind_filter(nb::module_& m) {
 
     nb::class_<stb::region_map>(m, "RegionMap",
                                     "The regions of an image: a label for every pixel, 0 .. count - 1 (a region is whatever carries a\n"
-                                    "label, not necessarily one piece). Made by superpixels() or Image.superpixels(), or from your own labels:\n"
-                                    "RegionMap(labels, count=None).")
+                                    "label, not necessarily one piece). Made by superpixels() or Image.superpixels(), from the pieces of\n"
+                                    "connected_components(): RegionMap(components), or from your own labels: RegionMap(labels, count=None).")
         .def(
             "__init__",
             [](stb::region_map* self, nb::ndarray<const std::int32_t, nb::ndim<2>, nb::c_contig, nb::device::cpu> labels, std::optional<int> count) {
@@ -1001,6 +1001,10 @@ void bind_filter(nb::module_& m) {
             "labels"_a, "count"_a = nb::none(),
             "From an int32 array of shape (H, W): the region of every pixel. `count` is how many regions there are\n"
             "(default: the largest label + 1); every label must be in [0, count). The array is copied.")
+        .def(
+            "__init__", [](stb::region_map* self, const stb::components& c) { new (self) stb::region_map(c); }, "components"_a,
+            "From the Components of connected_components(): region 0 is the background and region i the piece i, so `count`\n"
+            "is components.count + 1. The labels are copied.")
         .def_prop_ro("width", &stb::region_map::width)
         .def_prop_ro("height", &stb::region_map::height)
         .def_prop_ro("count", &stb::region_map::count, "How many regions there are.")

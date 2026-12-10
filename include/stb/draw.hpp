@@ -13,6 +13,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "stb/export.hpp"
 #include "stb/color.hpp"
@@ -20,6 +21,7 @@
 #include "stb/font.hpp"
 #include "stb/raster.hpp"
 #include "stb/image.hpp"
+#include "stb/region_map.hpp"
 
 namespace stb {
 
@@ -95,6 +97,8 @@ STB_API void draw_shape(image& dst, const shape& s);
 //   c.add_line(0, 240, 400, 240).stroke(3, "red");
 //   c.add_image(logo, 16, 16).blend(stb::blend_mode::multiply).opacity(0.6f);   // another image
 //   c.add_outline(p).fill("#09f").stroke(3, "white").dash({8, 4});     // any stb::outline (stb/outline.hpp)
+//   c.add_regions(sp).fill_mean().opacity(0.5f);                   // a region_map (stb/region_map.hpp): every region in its mean colour
+//   c.add_regions(sp).borders("red", 3);                           // and the lines between the regions on top
 //
 //   stb::image out = c.finish();                                   // drawn here, in order
 //
@@ -376,6 +380,93 @@ public:
         detail::draw_params options_;
     };
 
+    // The regions of a region_map on a canvas, as returned by add_regions. It starts with the borders between the
+    // regions in the canvas colour, one pixel wide, and no fill; the fill is drawn first, then the borders on top. Each
+    // method changes this item only and returns it. The two parts are two layers, and blend(), composite() and opacity()
+    // are the settings of both, as for an image_item.
+    class regions_item {
+    public:
+        // The borders in colour `c`, `width` pixels wide (see region_map::borders), or in the canvas colour as it was when
+        // the item was added. Throws invalid_argument if width < 1.
+        regions_item& borders(const stb::color& c, int width = 1) {
+            check();
+            if (width < 1) throw std::invalid_argument("canvas: border width must be >= 1");
+            border_ = c;
+            width_ = width;
+            return *this;
+        }
+        regions_item& borders(int width) { return borders(default_, width); }
+        regions_item& no_borders() {
+            check();
+            border_.reset();
+            return *this;
+        }
+        // Every region in the mean colour of the picture below it, as it is when the item is reached (see
+        // region_map::mean_color).
+        regions_item& fill_mean() {
+            check();
+            fill_ = fill_kind::mean;
+            return *this;
+        }
+        // Every region in a colour of its own (see region_map::colorize), or in the colours of `palette`, region r
+        // getting palette[r % size]. Throws invalid_argument if the palette is empty.
+        regions_item& fill_colorize() {
+            check();
+            fill_ = fill_kind::colorize;
+            palette_.clear();
+            return *this;
+        }
+        regions_item& fill_colorize(std::vector<stb::color> palette) {
+            check();
+            if (palette.empty()) throw std::invalid_argument("canvas: palette must not be empty");
+            fill_ = fill_kind::colorize;
+            palette_ = std::move(palette);
+            return *this;
+        }
+        regions_item& no_fill() {
+            check();
+            fill_ = fill_kind::none;
+            return *this;
+        }
+        // How the colours mix (blend_mode::normal by default).
+        regions_item& blend(blend_mode m) {
+            check();
+            mode_ = m;
+            return *this;
+        }
+        // How the alpha is shared with what is below (composite_op::source_over by default), as in image::blend.
+        regions_item& composite(composite_op op) {
+            check();
+            op_ = op;
+            return *this;
+        }
+        // Scales the alpha of the fill and of the borders, 0..1 (1 by default). Throws invalid_argument outside 0..1.
+        regions_item& opacity(float o) {
+            check();
+            if (!(o >= 0.0f && o <= 1.0f)) throw std::invalid_argument("canvas: opacity must be in 0..1");
+            opacity_ = o;
+            return *this;
+        }
+
+    private:
+        friend class canvas;
+        enum class fill_kind { none, mean, colorize };
+        regions_item(canvas* owner, region_map map, const stb::color& c)
+            : owner_(owner), map_(std::move(map)), default_(c), border_(c) {}
+        void check() const { owner_->check(); }
+
+        canvas* owner_;
+        region_map map_;
+        stb::color default_;
+        std::optional<stb::color> border_;
+        int width_ = 1;
+        fill_kind fill_ = fill_kind::none;
+        std::vector<stb::color> palette_;
+        blend_mode mode_ = blend_mode::normal;
+        composite_op op_ = composite_op::source_over;
+        float opacity_ = 1.0f;
+    };
+
     // Copies `base` once.
     explicit canvas(const image& base) : img_(base.copy()) {}
     // Neither copied nor moved: the shape and text items it hands out point back to it.
@@ -453,6 +544,17 @@ public:
         return std::get<outline_item>(items_.back());
     }
 
+    // Adds the regions of `map` (see regions_item). The canvas keeps its own copy of the map (a temporary is moved in), so
+    // `map` may go away. Throws invalid_argument unless the map is the size of the picture.
+    regions_item& add_regions(const region_map& map) { return add_regions(map.copy()); }
+    regions_item& add_regions(region_map&& map) {
+        check();
+        if (map.width() != img_.width() || map.height() != img_.height())
+            throw std::invalid_argument("canvas: the region map must be the size of the picture");
+        items_.emplace_back(regions_item(this, std::move(map), color_));
+        return std::get<regions_item>(items_.back());
+    }
+
     bool finished() const { return finished_; }
 
     // Draws every item in order onto the copy and hands the image over (no further copy).
@@ -481,6 +583,8 @@ public:
                     painter(img_, pi->outline_, *pi->fill_).transform(o.transform).blend(o.blend).opacity(o.opacity).composite(o.composite).fill(pi->rule_);
                 if (pi->stroke_)
                     painter(img_, pi->outline_, *pi->stroke_).transform(o.transform).blend(o.blend).opacity(o.opacity).composite(o.composite).stroke(pi->style_);
+            } else if (const regions_item* r = std::get_if<regions_item>(&it)) {
+                draw_regions(*r);
             } else {
                 draw_shape(img_, std::get<shape_item>(it).s_);
             }
@@ -491,6 +595,21 @@ public:
 private:
     void check() const {
         if (finished_) throw std::invalid_argument("canvas: already finished");
+    }
+
+    // The fill, then the borders, each one layer through image::blend with the item's settings.
+    void draw_regions(const regions_item& r) {
+        if (r.fill_ != regions_item::fill_kind::none) {
+            const image fill = r.fill_ == regions_item::fill_kind::mean ? r.map_.mean_color(img_)
+                               : r.palette_.empty()                      ? r.map_.colorize()
+                                                                         : r.map_.colorize(r.palette_);
+            img_.blend(fill, 0, 0, r.mode_, r.opacity_, r.op_);
+        }
+        if (r.border_) {
+            region_borders b = r.map_.borders();
+            b.color(*r.border_).width(r.width_);
+            img_.blend(b.layer(), 0, 0, r.mode_, r.opacity_, r.op_);
+        }
     }
 
     shape_item& add_shape(shape s, bool filled) {
@@ -530,7 +649,7 @@ private:
     }
 
     image img_;
-    using item = std::variant<text_item, shape_item, image_item, outline_item>;
+    using item = std::variant<text_item, shape_item, image_item, outline_item, regions_item>;
     std::deque<item> items_;  // a deque: the references add_* returns stay valid
     std::optional<font> font_;
     float px_ = 0;

@@ -248,3 +248,144 @@ UTEST(libstb_region_map_tests, test_colorize_gives_every_region_its_own_colour_a
     ASSERT_THROWS(three.colorize(std::vector<stb::color>{}), std::invalid_argument);
     EXPECT_TRUE(stb::region_map().colorize().empty());
 }
+
+UTEST(libstb_region_map_tests, test_a_region_map_from_components_has_the_background_as_region_zero) {
+    // two pieces of 1s ({0,0} and {2,1}) on a background of 0s
+    stb::mat8u mask(3, 2, 1, std::vector<std::uint8_t>{255, 0, 0, 0, 0, 255});
+    const stb::components c = stb::connected_components(mask);
+    ASSERT_EQ(2, c.count);
+    const stb::region_map r(c);  // copies the labels
+    EXPECT_EQ(3, r.count());
+    EXPECT_EQ(0, r.label(1, 0));
+    EXPECT_EQ(1, r.label(0, 0));
+    EXPECT_EQ(2, r.label(2, 1));
+    EXPECT_TRUE(r.labels().data() != c.labels.data());
+    const std::vector<stb::component_stat> st = r.stats();
+    EXPECT_EQ(4, st[0].area);  // the background
+    EXPECT_EQ(c.stats[1].area, st[2].area);  // region i is the piece c.stats[i - 1] describes
+    stb::components moved = stb::connected_components(mask);
+    const std::int32_t* data = moved.labels.data();
+    const stb::region_map m(std::move(moved));  // takes them
+    EXPECT_TRUE(m.labels().data() == data);
+    EXPECT_TRUE(labels_equal(r, m));
+    const stb::region_map none{stb::components{}};  // an empty result is the one background region
+    EXPECT_EQ(1, none.count());
+    EXPECT_TRUE(none.empty());
+}
+
+// ---- Canvas.add_regions: an 8x2 picture in two halves. Left is red 100, 200, 100, 200 (mean 150) and right is blue 40, 80, 40, 80
+// (mean 60). Region 0 is the left half, region 1 the right half, so the border (the pixel whose right neighbour is in another
+// region) is the column x = 3.
+
+namespace {
+
+stb::image halves_picture() {
+    std::vector<std::uint8_t> px;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 8; ++x) {
+            const std::uint8_t v = x % 2 == 0 ? 0 : 1;
+            if (x < 4) {
+                px.insert(px.end(), {std::uint8_t(v ? 200 : 100), 0, 0});
+            } else {
+                px.insert(px.end(), {0, 0, std::uint8_t(v ? 80 : 40)});
+            }
+        }
+    return stb::image(8, 2, stb::pixel_format::rgb, std::move(px));
+}
+
+stb::region_map halves_map() {
+    std::vector<std::int32_t> labels;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 8; ++x) labels.push_back(x < 4 ? 0 : 1);
+    return stb::region_map(stb::mat32i(8, 2, 1, std::move(labels)), 2);
+}
+
+}  // namespace
+
+UTEST(libstb_region_map_tests, test_a_canvas_draws_the_borders_in_the_canvas_colour_by_default) {
+    const stb::image pic = halves_picture();
+    stb::canvas c(pic);
+    c.set_color("white");
+    c.add_regions(halves_map());
+    const stb::image out = c.finish();
+    for (int y = 0; y < 2; ++y) {
+        for (int ch = 0; ch < 3; ++ch) EXPECT_EQ(255, int(out(3, y, ch)));  // the border
+        EXPECT_EQ(int(pic(2, y, 0)), int(out(2, y, 0)));                       // the rest is the picture
+        EXPECT_EQ(int(pic(4, y, 2)), int(out(4, y, 2)));
+    }
+}
+
+UTEST(libstb_region_map_tests, test_a_canvas_region_item_takes_its_own_border_colour_and_width) {
+    stb::canvas c(halves_picture());
+    c.add_regions(halves_map()).borders("red", 2);
+    const stb::image out = c.finish();
+    int red_columns = 0;
+    for (int x = 0; x < 8; ++x)
+        if (out(x, 0, 0) == 255 && out(x, 0, 1) == 0 && out(x, 0, 2) == 0) ++red_columns;
+    EXPECT_EQ(2, red_columns);
+    EXPECT_EQ(255, int(out(3, 0, 0)));  // centred on the edge: columns 3 and 4 (the extra pixel of a width goes left or up)
+    EXPECT_EQ(0, int(out(4, 0, 2)));
+}
+
+UTEST(libstb_region_map_tests, test_a_canvas_fills_every_region_with_its_mean_colour_or_a_palette) {
+    stb::canvas c(halves_picture());
+    c.add_regions(halves_map()).no_borders().fill_mean();
+    const stb::image mean = c.finish();
+    for (int y = 0; y < 2; ++y) {
+        EXPECT_EQ(150, int(mean(0, y, 0)));
+        EXPECT_EQ(150, int(mean(3, y, 0)));
+        EXPECT_EQ(60, int(mean(4, y, 2)));
+        EXPECT_EQ(60, int(mean(7, y, 2)));
+    }
+    stb::canvas p(halves_picture());
+    p.add_regions(halves_map()).no_borders().fill_colorize(std::vector<stb::color>{"#010203", "#040506"});
+    const stb::image pal = p.finish();
+    EXPECT_EQ(1, int(pal(0, 0, 0)));
+    EXPECT_EQ(3, int(pal(3, 1, 2)));
+    EXPECT_EQ(4, int(pal(4, 0, 0)));
+    stb::canvas d(halves_picture());
+    d.add_regions(halves_map()).no_borders().fill_colorize();
+    EXPECT_TRUE(testutil::same(d.finish(), halves_map().colorize()));
+}
+
+UTEST(libstb_region_map_tests, test_a_region_item_takes_the_mean_of_the_picture_below_it_and_keeps_the_order) {
+    stb::canvas c(halves_picture());
+    c.add_rect(0, 0, 8, 2).fill("white");                            // the picture below the item is white
+    c.add_regions(halves_map()).no_borders().fill_mean();             // so its mean colour is white
+    c.add_rect(0, 0, 2, 2).fill("red");                               // a later item is on top
+    const stb::image out = c.finish();
+    EXPECT_EQ(255, int(out(5, 1, 1)));
+    EXPECT_EQ(255, int(out(0, 0, 0)));
+    EXPECT_EQ(0, int(out(0, 0, 1)));  // red
+}
+
+UTEST(libstb_region_map_tests, test_a_region_item_opacity_scales_its_layers_and_nothing_makes_no_change) {
+    const stb::image pic = halves_picture();
+    stb::canvas a(pic);
+    a.add_regions(halves_map()).fill_mean().opacity(0.0f);
+    EXPECT_TRUE(testutil::same(a.finish(), pic));
+    stb::canvas b(pic);
+    b.add_regions(halves_map()).no_borders().no_fill();
+    EXPECT_TRUE(testutil::same(b.finish(), pic));
+    stb::canvas h(pic);
+    h.add_regions(halves_map()).no_borders().fill_mean().opacity(0.5f);
+    const stb::image half = h.finish();
+    EXPECT_EQ(125, int(half(0, 0, 0)));  // halfway between 100 and the mean 150
+}
+
+UTEST(libstb_region_map_tests, test_a_canvas_checks_what_it_is_given_for_regions) {
+    stb::canvas c(halves_picture());
+    ASSERT_THROWS(c.add_regions(stb::region_map(stb::mat32i(2, 2, 1, std::vector<std::int32_t>(4, 0)), 1)),
+                  std::invalid_argument);  // not the size of the picture
+    ASSERT_THROWS(c.add_regions(stb::region_map()), std::invalid_argument);
+    stb::canvas::regions_item& item = c.add_regions(halves_map());
+    ASSERT_THROWS(item.borders("red", 0), std::invalid_argument);
+    ASSERT_THROWS(item.opacity(1.5f), std::invalid_argument);
+    ASSERT_THROWS(item.fill_colorize(std::vector<stb::color>{}), std::invalid_argument);
+    const stb::region_map kept = halves_map();
+    c.add_regions(kept);  // a copy: the map is still there and the canvas does not care
+    EXPECT_EQ(2, kept.count());
+    c.finish();
+    ASSERT_THROWS(item.fill_mean(), std::invalid_argument);
+    ASSERT_THROWS(c.add_regions(halves_map()), std::invalid_argument);
+}

@@ -437,6 +437,48 @@ void bind_font(nb::module_& m) {
             "opacity", [](image_item& t, float o) -> image_item& { return t.opacity(o); }, "opacity"_a, keep,
             "Scales the image's alpha, 0..1 (1 by default). ValueError outside 0..1.");
 
+    using regions_item = stb::canvas::regions_item;
+    nb::class_<regions_item>(
+        m, "CanvasRegions",
+        "The regions of a RegionMap on a Canvas, as returned by Canvas.add_regions(). It starts with the borders between the \n"
+        "regions in the Canvas colour, one pixel wide, and no fill; the fill is drawn first, then the borders. Each method \n"
+        "changes this item only and returns it, so calls chain. Every method raises ValueError once the Canvas was finished.")
+        .def(
+            "borders",
+            [](regions_item& t, nb::handle color, int width) -> regions_item& {
+                if (color.is_valid() && !color.is_none()) return t.borders(text_colour(color), width);
+                return t.borders(width);
+            },
+            "color"_a = nb::none(), "width"_a = 1, keep,
+            "The borders in `color` (the Canvas colour as it was when the item was added if left out), `width` pixels wide. "
+            "ValueError if width < 1.")
+        .def("no_borders", [](regions_item& t) -> regions_item& { return t.no_borders(); }, keep, "Draw no borders.")
+        .def("fill_mean", [](regions_item& t) -> regions_item& { return t.fill_mean(); }, keep,
+             "Fill every region with the mean colour of the picture below it, as it is when this item is reached.")
+        .def(
+            "fill_colorize",
+            [](regions_item& t, nb::handle palette) -> regions_item& {
+                if (palette.is_valid() && !palette.is_none()) {
+                    std::vector<stb::color> colours;
+                    for (nb::handle item : palette) colours.push_back(text_colour(item));
+                    return t.fill_colorize(std::move(colours));
+                }
+                return t.fill_colorize();
+            },
+            "palette"_a = nb::none(), keep,
+            "Fill every region with a colour of its own (see RegionMap.colorize), or region r with palette[r % len(palette)]. "
+            "ValueError for an empty palette.")
+        .def("no_fill", [](regions_item& t) -> regions_item& { return t.no_fill(); }, keep, "Do not fill.")
+        .def(
+            "blend", [](regions_item& t, nb::handle mode) -> regions_item& { return t.blend(to_blend_mode(mode)); }, "mode"_a, keep,
+            "How the colours mix: a BlendMode or its name (\"normal\" by default).")
+        .def(
+            "composite", [](regions_item& t, nb::handle op) -> regions_item& { return t.composite(to_composite_op(op)); }, "op"_a, keep,
+            "How the alpha is shared with what is below: a CompositeOp or its name (\"source_over\" by default).")
+        .def(
+            "opacity", [](regions_item& t, float o) -> regions_item& { return t.opacity(o); }, "opacity"_a, keep,
+            "Scales the alpha of the fill and of the borders, 0..1 (1 by default). ValueError outside 0..1.");
+
     nb::class_<canvas>(
         m, "Canvas",
         "Several texts and shapes on ONE copy of an Image.\n\n"
@@ -494,6 +536,10 @@ void bind_font(nb::module_& m) {
             "image"_a, "x"_a = 0, "y"_a = 0, keep,
             "Add `image` with its top-left corner at (x, y) and return it (a CanvasImage): its blend mode and "
             "opacity can be set. It may hang over the edges. The Canvas keeps its own copy of the pixels.")
+        .def(
+            "add_regions", [](canvas& c, const stb::region_map& map) -> regions_item& { return c.add_regions(map); }, "regions"_a, keep,
+            "Add the regions of a RegionMap and return it (a CanvasRegions): its borders, fill, blend mode and opacity can "
+            "be set. The Canvas keeps its own copy of the map. ValueError unless it is the size of the picture.")
         .def(
             "add_rect",
             [](canvas& c, int x, int y, int w, int h) -> shape_item& { return c.add_rect(x, y, w, h); },

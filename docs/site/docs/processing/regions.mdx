@@ -30,12 +30,36 @@ The default is a red line one pixel wide. `width` is the width of the line in pi
 
 You can also build the map yourself. In C++ `stb::region_map(labels, count)` takes a one-channel `mat32i`; in Python `stb.RegionMap(labels, count=None)` takes an `int32` array of shape (H, W) and copies it. Every label must be in `[0, count)`; `count` is the largest label plus one when it is left out. All the calls above work on such a map.
 
+The pieces `connected_components` found are a map too: `stb::region_map(stb::connected_components(mask))` in C++ and `stb.RegionMap(stb.connected_components(mask))` in Python. Region 0 is the background, region `i` is the piece that row `i - 1` of the components' `stats` describes, so `count` is the number of pieces plus one.
+
 <Compare size={220} items={[
   { src: 'img/examples/superpixels/borders.png', label: 'borders' },
   { src: 'img/examples/superpixels/thick_borders.png', label: 'borders, 3 pixels wide' },
   { src: 'img/examples/superpixels/mean_color.png', label: 'mean color of each region' },
   { src: 'img/examples/superpixels/colorized.png', label: 'a color for each region' },
 ]} />
+
+## On a canvas
+
+A `Canvas` can draw the regions together with texts, shapes and images, in the order you add them. `add_regions(regions)` adds an item that starts with the borders in the canvas color, one pixel wide, and no fill. Its fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
+
+```cpp
+stb::canvas c(photo);
+c.add_regions(regions).fill_mean().opacity(0.5f);   // every region in the mean color of the picture below it
+c.add_regions(regions).borders("red", 3);           // the borders on top
+c.add_text("Region 3", x, y);
+stb::image out = c.finish();
+```
+
+```python
+c = stb.Canvas(photo)
+c.add_regions(regions).fill_mean().opacity(0.5)
+c.add_regions(regions).borders("red", 3)
+c.add_text("Region 3", x, y)
+out = c.finish()
+```
+
+`borders(color, width)` and `no_borders()` set the line, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
 
 ## API at a glance
 
@@ -48,4 +72,6 @@ You can also build the map yourself. In C++ `stb::region_map(labels, count)` tak
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
   ['A color per region', '`regions.colorize(palette=None)`', '`regions.colorize()`, `regions.colorize(palette)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
+  ['On a canvas', '`canvas.add_regions(regions).borders(color, width).fill_mean()`', '`c.add_regions(regions).borders(color, width).fill_mean()`'],
+  ['From connected components', '`stb.RegionMap(components)`', '`stb::region_map(components)`'],
 ]} />

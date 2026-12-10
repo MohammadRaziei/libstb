@@ -1,9 +1,10 @@
 #pragma once
 
-// A map of regions: a label for every pixel, 0 .. count - 1. It is what the segmentations of libstb give (superpixel()
-// today) and what you make yourself from any array of labels, and everything that is done with regions is here:
+// A map of regions: a label for every pixel, 0 .. count - 1. It is what the segmentations of libstb give (superpixel() and
+// connected_components()) and what you make yourself from any array of labels, and everything that is done with regions is here:
 //
 //   region_map regions = stb::superpixel(img, 300).run();                      // or region_map(labels, count)
+//   region_map pieces = stb::region_map(stb::connected_components(mask));      // 0 is the background, then the pieces
 //   int r = regions.label(x, y);                                                // the region of a pixel
 //   image8u lines = regions.borders().color(color(0, 255, 160)).width(3).draw(img);   // the borders on the picture
 //   image8u mosaic = regions.mean_color(img);                                   // every region in its mean colour
@@ -33,6 +34,10 @@ public:
     // From a label map that you made yourself. Throws invalid_argument unless labels has one channel, count
     // >= 1 and every label is in [0, count).
     region_map(mat32i labels, int count);
+    // From the pieces connected_components() found: region 0 is the background (what no piece covers) and region i is the
+    // piece that c.stats[i - 1] describes, so count() is c.count + 1. The first copies the labels, the second takes them.
+    explicit region_map(const components& c) : region_map(c.labels.copy(), c.count + 1) {}
+    explicit region_map(components&& c) : region_map(std::move(c.labels), c.count + 1) {}
 
     region_map(region_map&&) noexcept = default;
     region_map& operator=(region_map&&) noexcept = default;
