@@ -1,4 +1,4 @@
-"""RegionMap: a label for every pixel. What superpixels() gives, and what you can make from your own labels."""
+"""RegionMap: a label for every pixel, from superpixels() or from your own labels, and what is done with the regions."""
 
 import pytest
 np = pytest.importorskip("numpy")  # the tests below need numpy: without it this module is skipped
@@ -19,8 +19,7 @@ def quadrants(n=80):
     return stb.Image(a)
 
 
-def test_the_old_name_is_the_same_class_and_repr_names_the_new_one():
-    assert stb.SuperpixelMap is stb.RegionMap
+def test_superpixels_give_a_region_map_and_repr_names_it():
     assert isinstance(noise(8, 8).superpixels(count=4), stb.RegionMap)
     assert repr(noise(8, 6).superpixels(count=4)).startswith("RegionMap(6x8")
 

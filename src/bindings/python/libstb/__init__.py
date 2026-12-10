@@ -43,7 +43,6 @@ from .libstb_py import _SimdContext, _ThreadsContext, set_simd, simd_backends, s
 from .libstb_py import logging_bridge, set_threads, thread_count
 from .libstb_py import (EdgeMode, RegionBorders, RegionMap, SuperpixelMethod, box_blur, convolve, gaussian_blur, gaussian_kernel, magnitude, sobel,
                         superpixels, cast)
-SuperpixelMap = RegionMap  # the name from before there was a RegionMap
 from .libstb_py import (Homography, InterpolationMethod, warp_affine, warp_perspective)
 from .libstb_py import (
     equalize_inplace, auto_contrast_inplace, match_histogram_inplace, clahe_inplace, gamma_inplace, levels_inplace, convert_color_inplace, pixelize_inplace,
@@ -179,7 +178,7 @@ __all__ = [
     "unsharp_mask_inplace", "erode_inplace", "dilate_inplace", "morph_open_inplace", "morph_close_inplace", "morph_gradient_inplace", "top_hat_inplace", "black_hat_inplace",
     "Image", "Loader", "PremultipliedImage", "ImageInfo", "PixelFormat", "DEFAULT_MAX_BYTES", "imread", "imwrite", "iminfo", "simd_name", "simd_backends", "set_simd", "simd", "thread_count", "set_threads", "threads", "logging_bridge", "imresize",
     "Resizer",
-    "EdgeMode", "SuperpixelMethod", "RegionMap", "RegionBorders", "SuperpixelMap", "gaussian_blur", "box_blur", "convolve", "gaussian_kernel", "sobel", "magnitude", "superpixels", "to_f32", "to_8u",
+    "EdgeMode", "SuperpixelMethod", "RegionMap", "RegionBorders", "gaussian_blur", "box_blur", "convolve", "gaussian_kernel", "sobel", "magnitude", "superpixels", "to_f32", "to_8u",
     "ToneMode", "histogram", "equalize", "auto_contrast", "clahe", "match_histogram", "gamma", "levels", "gamma_lut", "levels_lut", "apply_lut",
     "ColorSpace", "convert_color", "AdaptiveMethod", "Components", "Connectivity", "MorphShape", "adaptive_threshold",
     "black_hat", "canny", "connected_components", "dilate", "erode", "morph_close", "morph_gradient", "morph_open",

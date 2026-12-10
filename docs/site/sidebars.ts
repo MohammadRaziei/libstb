@@ -45,6 +45,7 @@ const sidebars: SidebarsConfig = {
         'processing/morphology',
         'processing/warp',
         'processing/components',
+        'processing/regions',
         'processing/superpixels',
         'processing/metrics',
       ],

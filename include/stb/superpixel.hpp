@@ -54,9 +54,6 @@ struct superpixel_params {  // the settings of a superpixel builder; the default
 };
 }  // namespace detail
 
-// What superpixel() gives is a region_map; this is its name from before there was one.
-using superpixel_map = region_map;
-
 // Cuts an image into superpixels. The main parameters go in the constructor and every other setting is a call that
 // returns the builder, so they chain in any order and run() does the work:
 //
