@@ -118,15 +118,15 @@ def test_a_borders_object_keeps_its_map_alive_and_can_be_used_twice():
 
 def test_stats_gives_size_box_and_centroid_as_the_stats_of_connected_components_do():
     sp = labelled([[0, 0, 1], [0, 2, 1]], count=4)
-    st = sp.stats()  # columns: area, x, y, width, height, cx, cy
-    assert st.shape == (4, 7) and st.dtype == np.float64
-    assert st[0, :5].tolist() == [3, 0, 0, 2, 2] and st[0, 5:] == pytest.approx([1 / 3, 1 / 3])
-    assert st[1].tolist() == [2, 2, 0, 1, 2, 2.0, 0.5]
-    assert st[2].tolist() == [1, 1, 1, 1, 1, 1.0, 1.0]
-    assert st[3].tolist() == [0] * 7  # no pixel: all zeros
+    st = sp.stats()  # one ComponentStat per region: area, x, y, width, height, cx, cy
+    assert len(st) == 4 and all(isinstance(r, stb.ComponentStat) for r in st)
+    assert (st[0].area, st[0].x, st[0].y, st[0].width, st[0].height) == (3, 0, 0, 2, 2) and (st[0].cx, st[0].cy) == pytest.approx((1 / 3, 1 / 3))
+    assert tuple(st[1]) == (2, 2, 0, 1, 2, 2.0, 0.5)
+    assert tuple(st[2]) == (1, 1, 1, 1, 1, 1.0, 1.0)
+    assert tuple(st[3]) == (0,) * 7  # no pixel: all zeros
     big = noise(40, 30).superpixels(count=12)
-    assert st.sum() > 0 and big.stats()[:, 0].sum() == 40 * 30
-    assert big.stats()[:, 0].tolist() == np.bincount(np.asarray(big.labels).ravel(), minlength=big.count).tolist()
+    assert sum(r.area for r in big.stats()) == 40 * 30
+    assert [r.area for r in big.stats()] == np.bincount(np.asarray(big.labels).ravel(), minlength=big.count).tolist()
 
 
 def test_mask_marks_one_region_and_checks_the_number():
@@ -174,8 +174,8 @@ def test_a_region_map_from_components_has_the_background_as_region_zero():
     assert regions.count == pieces.count + 1 == 3
     assert np.asarray(regions.labels).tolist() == [[1, 0, 0], [0, 0, 2]]
     assert regions.label(1, 0) == 0 and regions.label(2, 1) == 2
-    assert regions.stats()[0][0] == 4  # the background is region 0
-    assert (regions.stats()[1:] == pieces.stats).all()  # region i is the piece in row i - 1
+    assert regions.stats()[0].area == 4  # the background is region 0
+    assert regions.stats()[1:] == pieces.stats  # region i is the piece stats[i - 1]
     assert np.asarray(regions.borders().layer()).shape == (2, 3, 4)  # all that is done with regions works on it
 
 

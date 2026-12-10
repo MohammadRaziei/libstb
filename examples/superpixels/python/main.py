@@ -21,10 +21,10 @@ regions.borders(color=(0, 255, 160), width=3).draw(img).write("out/thick_borders
 regions.colorize().write("out/colorized.png")
 
 # What each region is made of: its size, its bounding box and its centroid. Here the largest one, and its mask.
-stats = regions.stats()  # one row per region: area, x, y, width, height, cx, cy
-largest = int(stats[:, 0].argmax())
-area, x, y, width, height = (int(v) for v in stats[largest, :5])
-print(f"the largest region is {largest}: {area} pixels, box {x},{y} {width}x{height}")
+stats = regions.stats()  # one ComponentStat per region: area, x, y, width, height, cx, cy
+largest = max(range(len(stats)), key=lambda r: stats[r].area)
+big = stats[largest]
+print(f"the largest region is {largest}: {big.area} pixels, box {big.x},{big.y} {big.width}x{big.height}")
 regions.mask(largest).write("out/largest.png")
 
 # A different method and a squarer shape: SLIC with a higher compactness.

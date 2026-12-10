@@ -645,19 +645,13 @@ auto with_gil(F&& f) {
     return f();
 }
 
-// The statistics of the pieces (or of the regions of a RegionMap) as a float64 array (count, 7): area, x, y, width, height, cx, cy.
-nb::object stats_array(const std::vector<stb::component_stat>& stats) {
-    auto* data = new std::vector<double>(std::max<std::size_t>(1, stats.size() * 7));
-    for (std::size_t i = 0; i < stats.size(); ++i) {
-        const stb::component_stat& s = stats[i];
-        const double v[7] = {double(s.area), double(s.x), double(s.y), double(s.width), double(s.height), double(s.cx), double(s.cy)};
-        for (std::size_t k = 0; k < 7; ++k) (*data)[i * 7 + k] = v[k];
-    }
-    nb::capsule owner(data, [](void* p) noexcept { delete static_cast<std::vector<double>*>(p); });
-    const std::size_t shape[2] = {stats.size(), 7};
-    return nb::cast(nb::ndarray<nb::numpy, double, nb::ndim<2>>(data->data(), 2, shape, owner));
+// The statistics of the pieces (or of the regions of a RegionMap) as a list of ComponentStat: no NumPy needed.
+nb::object stats_list(const std::vector<stb::component_stat>& stats) {
+    nb::list out;
+    for (const stb::component_stat& s : stats) out.append(nb::cast(s));
+    return std::move(out);
 }
-nb::object stats_array(const stb::components& c) { return stats_array(c.stats); }
+nb::object stats_list(const stb::components& c) { return stats_list(c.stats); }
 
 // The sixteen functions that change their argument: one name for an Image, a uint8 array and a float32 array, and a method of Image.
 // Each lambda is written once (polybind::def_dispatch makes the overloads); it gives its argument back, so calls chain.
@@ -811,10 +805,35 @@ void bind_segmentation(nb::module_& m, nb::class_<stb::image>& image_cls) {
 #undef STB_DEF_MORPH
 
     // ---- connected components
+    nb::class_<stb::component_stat>(m, "ComponentStat",
+                                    "One piece of a mask, or one region of a RegionMap: `area` (its number of pixels), its bounding box `x`, `y`\n"
+                                    "(the top left pixel), `width` and `height`, and its centre of mass `cx`, `cy` (the mean of the positions of its\n"
+                                    "pixels). It unpacks like a tuple of those seven values, in that order.")
+        .def_ro("area", &stb::component_stat::area)
+        .def_ro("x", &stb::component_stat::x)
+        .def_ro("y", &stb::component_stat::y)
+        .def_ro("width", &stb::component_stat::width)
+        .def_ro("height", &stb::component_stat::height)
+        .def_ro("cx", &stb::component_stat::cx)
+        .def_ro("cy", &stb::component_stat::cy)
+        .def("__len__", [](const stb::component_stat&) { return 7; })
+        .def("__iter__",
+             [](const stb::component_stat& v) {
+                 return nb::iter(nb::make_tuple(v.area, v.x, v.y, v.width, v.height, v.cx, v.cy));
+             })
+        .def("__eq__",
+             [](const stb::component_stat& a, const stb::component_stat& b) {
+                 return a.area == b.area && a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height && a.cx == b.cx &&
+                        a.cy == b.cy;
+             })
+        .def("__repr__", [](const stb::component_stat& v) {
+            return stb::sformat("ComponentStat(area=%d, x=%d, y=%d, width=%d, height=%d, cx=%g, cy=%g)", v.area, v.x, v.y, v.width,
+                                v.height, double(v.cx), double(v.cy));
+        });
     nb::class_<stb::components>(m, "Components",
                                 "The pieces of a mask: `labels` (int32 array (H, W), 0 the background, 1..count in the order of the first value of\n"
-                                "each piece), `count`, and `stats` (float64 array (count, 7): area, x, y, width, height, cx, cy of the piece\n"
-                                "labelled i + 1 in row i; cx and cy are the centre of mass).")
+                                "each piece), `count`, and `stats` (a list of ComponentStat, one per piece: the piece labelled i + 1 is\n"
+                                "stats[i]; area, x, y, width, height and the centre of mass cx, cy).")
         .def_prop_ro("count", [](const stb::components& c) { return c.count; })
         .def_prop_ro("labels",
                      [](nb::handle self) {
@@ -824,7 +843,7 @@ void bind_segmentation(nb::module_& m, nb::class_<stb::image>& image_cls) {
                          const std::int32_t* data = c.labels.empty() ? &none : c.labels.data();
                          return nb::cast(nb::ndarray<nb::numpy, const std::int32_t, nb::ndim<2>>(data, 2, shape, self));  // read-only, keeps the object alive
                      })
-        .def_prop_ro("stats", [](const stb::components& c) { return stats_array(c); })
+        .def_prop_ro("stats", [](const stb::components& c) { return stats_list(c); })
         .def("__repr__", [](const stb::components& c) { return "<libstb.Components count=" + std::to_string(c.count) + ">"; });
     m.def(
         "connected_components",
@@ -1054,10 +1073,10 @@ void bind_filter(nb::module_& m) {
             },
             "src"_a, "The mean of every region, per channel and not rounded, as a float32 array of shape (count, channels).")
         .def(
-            "stats", [](const stb::region_map& map) { return stats_array(map.stats()); },
-            "The size of every region and its bounding box and centroid, as a float64 array of shape (count, 7) with the\n"
-            "columns area, x, y, width, height, cx, cy (the same as the stats of connected_components). Row r is region r;\n"
-            "a region with no pixel is all zeros.")
+            "stats", [](const stb::region_map& map) { return stats_list(map.stats()); },
+            "The size of every region and its bounding box and centroid, as a list of ComponentStat (the same as the stats of\n"
+            "connected_components) with `area`, `x`, `y`, `width`, `height`, `cx` and `cy`. Item r is region r; a region with\n"
+            "no pixel is all zeros.")
         .def(
             "mask",
             [](const stb::region_map& map, int region) -> stb::image {

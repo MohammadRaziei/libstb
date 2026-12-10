@@ -50,7 +50,7 @@ from .libstb_py import (
 )
 from .libstb_py import (ToneMode, apply_lut, auto_contrast, clahe, equalize, gamma, gamma_lut, histogram, levels, levels_lut, match_histogram)
 from .libstb_py import (ColorSpace, bilateral_filter, convert_color, guided_filter, mae, median_filter, mse, pixelize, psnr, ssim, ssim_map, unsharp_mask)
-from .libstb_py import (AdaptiveMethod, Components, Connectivity, MorphShape, adaptive_threshold, black_hat, canny, connected_components,
+from .libstb_py import (AdaptiveMethod, ComponentStat, Components, Connectivity, MorphShape, adaptive_threshold, black_hat, canny, connected_components,
                         dilate, erode, morph_close, morph_gradient, morph_open, otsu_threshold, scharr, structuring_element,
                         threshold, top_hat)
 
@@ -180,7 +180,7 @@ __all__ = [
     "Resizer",
     "EdgeMode", "SuperpixelMethod", "RegionMap", "RegionBorders", "gaussian_blur", "box_blur", "convolve", "gaussian_kernel", "sobel", "magnitude", "superpixels", "to_f32", "to_8u",
     "ToneMode", "histogram", "equalize", "auto_contrast", "clahe", "match_histogram", "gamma", "levels", "gamma_lut", "levels_lut", "apply_lut",
-    "ColorSpace", "convert_color", "AdaptiveMethod", "Components", "Connectivity", "MorphShape", "adaptive_threshold",
+    "ColorSpace", "convert_color", "AdaptiveMethod", "ComponentStat", "Components", "Connectivity", "MorphShape", "adaptive_threshold",
     "black_hat", "canny", "connected_components", "dilate", "erode", "morph_close", "morph_gradient", "morph_open",
     "otsu_threshold", "scharr", "structuring_element", "threshold", "top_hat", "median_filter", "bilateral_filter", "guided_filter", "Homography", "InterpolationMethod", "warp_affine", "warp_perspective", "unsharp_mask", "pixelize", "mae", "mse", "psnr", "ssim", "ssim_map",
     "Font", "Canvas", "CanvasText", "CanvasShape", "CanvasImage", "CanvasOutline", "CanvasRegions", "Outline", "Matrix", "BlendMode", "CompositeOp", "Align", "FontMetrics", "FontAxis", "FontCacheSettings", "FontEmbedding", "FontSubset", "FontFaceInfo", "SystemFont", "Glyph", "GlyphMetrics", "DesignMetrics", "ShapedGlyph", "TextSize", "RenderedText", "Atlas", "AtlasGlyph",

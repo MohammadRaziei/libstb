@@ -25,7 +25,7 @@ A mask says which pixels are white. **Connected components** say which white pix
 - the **bounding box**, as the x and y of the top-left pixel, the width and the height;
 - the **center of mass**, the mean of the positions of its pixels.
 
-<Only lang="python">`stats` and `labels` are NumPy arrays, so they need `pip install "libstb[numpy]"`. Each row of `stats` is `area, x, y, width, height, cx, cy`, and row `i` describes the piece labelled `i + 1`. `count` needs nothing.</Only>
+<Only lang="python">`stats` is a list of `ComponentStat` (`area`, `x`, `y`, `width`, `height`, `cx`, `cy`; it also unpacks like a tuple of those seven values), and `stats[i]` describes the piece labelled `i + 1`. `stats` and `count` need nothing; `labels` is a NumPy array, so it needs `pip install "libstb[numpy]"`.</Only>
 <Only lang="cpp">`stats[i]` describes the piece labelled `i + 1`, and `labels` is a one-channel `mat32i`.</Only>
 
 ## Connectivity
@@ -41,6 +41,6 @@ A mask straight from a threshold has specks and holes, and every speck is a piec
 <Differ rows={[
   ['Find the pieces', '`stb.connected_components(mask, connectivity="four")`', '`stb::connected_components(mask, stb::connectivity::four)`'],
   ['How many', '`pieces.count`', '`pieces.count`'],
-  ['Statistics', '`pieces.stats`, a NumPy array', '`pieces.stats`, a `std::vector<stb::component_stat>`'],
+  ['Statistics', '`pieces.stats`, a list of `ComponentStat`', '`pieces.stats`, a `std::vector<stb::component_stat>`'],
   ['The label map', '`pieces.labels`, a NumPy array', '`pieces.labels`, a `stb::mat32i`'],
 ]} />

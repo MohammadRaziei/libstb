@@ -11,7 +11,7 @@ A `RegionMap` (`stb::region_map` in C++) is a label for every pixel: the region 
 - `count`, the number of regions, and `label(x, y)`, the region of a pixel;
 - `borders()`, how the borders between the regions are drawn: `draw(img)` puts them on a picture (a gray picture becomes RGB) and `layer()` is an RGBA image that is transparent except where a region ends;
 - `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone, and `mean_colors(img)`, the same means as numbers, one per region and not rounded;
-- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python an array with the columns area, x, y, width, height, cx, cy), and `mask(region)`, a gray image that is 255 inside one region;
+- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`), and `mask(region)`, a gray image that is 255 inside one region;
 - `colorize()`, every region in a color of its own, or `colorize(palette)` with your colors.
 
 ## Borders
@@ -30,7 +30,7 @@ The default is a red line one pixel wide. `width` is the width of the line in pi
 
 You can also build the map yourself. In C++ `stb::region_map(labels, count)` takes a one-channel `mat32i`; in Python `stb.RegionMap(labels, count=None)` takes an `int32` array of shape (H, W) and copies it. Every label must be in `[0, count)`; `count` is the largest label plus one when it is left out. All the calls above work on such a map.
 
-The pieces `connected_components` found are a map too: `stb::region_map(stb::connected_components(mask))` in C++ and `stb.RegionMap(stb.connected_components(mask))` in Python. Region 0 is the background, region `i` is the piece that row `i - 1` of the components' `stats` describes, so `count` is the number of pieces plus one.
+The pieces `connected_components` found are a map too: `stb::region_map(stb::connected_components(mask))` in C++ and `stb.RegionMap(stb.connected_components(mask))` in Python. Region 0 is the background, region `i` is the piece that `stats[i - 1]` of the components describes, so `count` is the number of pieces plus one.
 
 <Compare size={220} items={[
   { src: 'img/examples/superpixels/borders.png', label: 'borders' },
@@ -68,7 +68,7 @@ out = c.finish()
   ['Borders on the picture', '`regions.borders(color=, width=).draw(img)`', '`regions.borders().color(c).width(n).draw(img)`'],
   ['Borders as a layer', '`regions.borders(color=, width=).layer()`', '`regions.borders().color(c).width(n).layer()`'],
   ['Mean colors', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
-  ['Size, box, centroid', '`regions.stats()` (a float64 array, one row per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
+  ['Size, box, centroid', '`regions.stats()` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
   ['A color per region', '`regions.colorize(palette=None)`', '`regions.colorize()`, `regions.colorize(palette)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],

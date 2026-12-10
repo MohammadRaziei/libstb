@@ -13,17 +13,16 @@ mask = stb.morph_open(mask, stb.structuring_element("ellipse", 5))
 pieces = stb.connected_components(mask)
 print("pieces:", pieces.count)
 
-# stats has one row per piece: area, x, y, width, height, and the center of mass. Row i is the piece labelled i + 1.
+# stats has one ComponentStat per piece: area, x, y, width, height, and the center of mass. stats[i] is the piece labelled i + 1.
 rows = pieces.stats
-areas = [int(row[0]) for row in rows]
-print("largest piece:", max(areas), "pixels")
+print("largest piece:", max(row.area for row in rows), "pixels")
 
 # A box around every piece of at least 2000 pixels, on the photograph.
 canvas = stb.Canvas(camera.convert(stb.PixelFormat.RGB))
 boxes = 0
-for area, x, y, width, height, cx, cy in rows:
-    if area >= 2000:
-        canvas.add_rect(int(x), int(y), int(width), int(height)).no_fill().stroke(3, "#e63946")
+for piece in rows:
+    if piece.area >= 2000:
+        canvas.add_rect(piece.x, piece.y, piece.width, piece.height).no_fill().stroke(3, "#e63946")
         boxes += 1
 canvas.finish().write("out/boxes.png")
 print("boxes drawn:", boxes)

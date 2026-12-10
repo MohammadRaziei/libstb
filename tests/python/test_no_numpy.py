@@ -58,6 +58,23 @@ def test_numpy_access_raises_a_clear_import_error():
     assert r.returncode == 0, r.stderr
 
 
+def test_stats_of_regions_and_pieces_work_without_numpy():
+    r = _run("""
+        import libstb as stb
+        raw = bytearray([255 if (x // 4 + y // 4) % 2 == 0 else 0 for y in range(16) for x in range(16)])
+        mask = stb.Image(memoryview(raw).cast("B", shape=[16, 16, 1]))
+        pieces = stb.connected_components(mask)
+        assert pieces.count > 1 and len(pieces.stats) == pieces.count
+        first = pieces.stats[0]
+        assert isinstance(first, stb.ComponentStat) and first.area == 16 and (first.x, first.y, first.width, first.height) == (0, 0, 4, 4)
+        area, x, y, width, height, cx, cy = first
+        assert (area, cx, cy) == (16, 1.5, 1.5)
+        regions = stb.RegionMap(pieces)
+        assert len(regions.stats()) == regions.count and sum(s.area for s in regions.stats()) == 16 * 16
+    """)
+    assert r.returncode == 0, r.stderr
+
+
 def test_using_libstb_does_not_import_numpy():
     # numpy may well be installed here; the point is that libstb never pulls it in by itself.
     r = subprocess.run(

@@ -191,13 +191,14 @@ def test_connected_components_match_scipy_label(connectivity, structure):
         assert c.count == count
         assert c.labels.dtype == np.int32 and c.labels.shape == mask.shape
         assert np.array_equal(c.labels, want)
-        assert c.stats.shape == (count, 7)
+        assert len(c.stats) == count and all(isinstance(st, stb.ComponentStat) for st in c.stats)
         index = np.arange(1, count + 1)
-        assert np.array_equal(c.stats[:, 0], np.bincount(want.ravel())[1:])
+        assert [st.area for st in c.stats] == np.bincount(want.ravel())[1:].tolist()
         for i, box in enumerate(ndimage.find_objects(want)):
-            assert tuple(c.stats[i, 1:5]) == (box[1].start, box[0].start, box[1].stop - box[1].start, box[0].stop - box[0].start)
+            st = c.stats[i]
+            assert (st.x, st.y, st.width, st.height) == (box[1].start, box[0].start, box[1].stop - box[1].start, box[0].stop - box[0].start)
         centres = np.array(ndimage.center_of_mass(mask > 0, want, index))
-        assert np.allclose(c.stats[:, 5], centres[:, 1], atol=1e-4) and np.allclose(c.stats[:, 6], centres[:, 0], atol=1e-4)
+        assert np.allclose([st.cx for st in c.stats], centres[:, 1], atol=1e-4) and np.allclose([st.cy for st in c.stats], centres[:, 0], atol=1e-4)
 
 
 def test_connected_components_of_a_label_map_and_the_object():
