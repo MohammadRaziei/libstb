@@ -17,17 +17,17 @@ canvas.finish().write("out/borders.png")
 
 # ...and every region painted with its mean color.
 canvas = stb.Canvas(img)
-canvas.add_regions(regions).no_borders().fill_mean()
+canvas.add_regions(regions).fill_mean()
 canvas.finish().write("out/mean_color.png")
 
 # A border of any color and any width in pixels, centred on the edge between two regions.
 canvas = stb.Canvas(img)
-canvas.add_regions(regions).borders((0, 255, 160), 3)
+canvas.add_regions(regions).borders(3, (0, 255, 160))
 canvas.finish().write("out/thick_borders.png")
 
 # Every region in a color of its own, to see the map itself.
 canvas = stb.Canvas(img)
-canvas.add_regions(regions).no_borders().fill_colorize()
+canvas.add_regions(regions).fill_colorize()
 canvas.finish().write("out/colorized.png")
 
 # What each region is made of: its size, its bounding box and its centroid. Here the largest one, and its mask.

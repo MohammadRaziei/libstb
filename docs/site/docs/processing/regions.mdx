@@ -20,13 +20,13 @@ The borders are a line between the regions, in the color and the width you give 
 
 ```cpp
 stb::canvas c(img);
-c.add_regions(regions).borders(stb::color(0, 255, 160), 3);
+c.add_regions(regions).borders(3, stb::color(0, 255, 160));
 const stb::image pic = c.finish();
 ```
 
 ```python
 c = stb.Canvas(img)
-c.add_regions(regions).borders((0, 255, 160), 3)
+c.add_regions(regions).borders(3, (0, 255, 160))
 pic = c.finish()
 ```
 
@@ -45,12 +45,12 @@ The pieces `connected_components` found are a map too: `stb::region_map(stb::con
 
 ## On a canvas
 
-A `Canvas` draws the regions together with texts, shapes and images, in the order you add them, and it is the only way to draw a map. `add_regions(regions)` adds an item that starts with the borders in the canvas color, one pixel wide, and no fill. Its fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
+A `Canvas` draws the regions together with texts, shapes and images, in the order you add them, and it is the only way to draw a map. `add_regions(regions)` adds an item that starts with no borders and no fill, so it draws nothing until you ask: `borders(...)` for the line, `fill_mean()` or `fill_colorize()` for the fill. The fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
 
 ```cpp
 stb::canvas c(photo);
 c.add_regions(regions).fill_mean().opacity(0.5f);   // every region in the mean color of the picture below it
-c.add_regions(regions).borders("red", 3);           // the borders on top
+c.add_regions(regions).borders(3, "red");           // the borders on top
 c.add_text("Region 3", x, y);
 stb::image out = c.finish();
 ```
@@ -58,12 +58,12 @@ stb::image out = c.finish();
 ```python
 c = stb.Canvas(photo)
 c.add_regions(regions).fill_mean().opacity(0.5)
-c.add_regions(regions).borders("red", 3)
+c.add_regions(regions).borders(3, "red")
 c.add_text("Region 3", x, y)
 out = c.finish()
 ```
 
-`borders(color, width)` and `no_borders()` set the line, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
+`borders(width, color)` sets the line (the width is 1 and the color the canvas color if left out; the same shape as `stroke(width, color)` of the shapes; `borders(color)`, with only a color, is `borders(1, color)`; in Python a number is never a color there, not even as a gray level, so that it cannot be taken for the width), `no_borders()` takes it away again, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
 
 ## API at a glance
 
@@ -73,6 +73,6 @@ out = c.finish()
   ['Size, box, centroid', '`regions.stats()` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
-  ['Borders, mean colors, a color per region', '`canvas.add_regions(regions).borders(color, width)`, `.fill_mean()`, `.fill_colorize(palette=None)`', '`c.add_regions(regions).borders(color, width)`, `.fill_mean()`, `.fill_colorize(palette)`'],
+  ['Borders, mean colors, a color per region', '`canvas.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette=None)`', '`c.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette)`'],
   ['From connected components', '`stb.RegionMap(components)`', '`stb::region_map(components)`'],
 ]} />

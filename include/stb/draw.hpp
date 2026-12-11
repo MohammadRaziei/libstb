@@ -98,7 +98,7 @@ STB_API void draw_shape(image& dst, const shape& s);
 //   c.add_image(logo, 16, 16).blend(stb::blend_mode::multiply).opacity(0.6f);   // another image
 //   c.add_outline(p).fill("#09f").stroke(3, "white").dash({8, 4});     // any stb::outline (stb/outline.hpp)
 //   c.add_regions(sp).fill_mean().opacity(0.5f);                   // a region_map (stb/region_map.hpp): every region in its mean colour
-//   c.add_regions(sp).borders("red", 3);                           // and the lines between the regions on top
+//   c.add_regions(sp).borders(3, "red");                           // and the lines between the regions on top
 //
 //   stb::image out = c.finish();                                   // drawn here, in order
 //
@@ -380,22 +380,25 @@ public:
         detail::draw_params options_;
     };
 
-    // The regions of a region_map on a canvas, as returned by add_regions. It starts with the borders between the
-    // regions in the canvas colour, one pixel wide, and no fill; the fill is drawn first, then the borders on top. Each
+    // The regions of a region_map on a canvas, as returned by add_regions. It starts with no borders and no fill, so it
+    // draws nothing until borders() or a fill_* is called; the fill is drawn first, then the borders on top. Each
     // method changes this item only and returns it. The two parts are two layers, and blend(), composite() and opacity()
     // are the settings of both, as for an image_item.
     class regions_item {
     public:
-        // The borders in colour `c`, `width` pixels wide (see region_map), or in the canvas colour as it was when
-        // the item was added. Throws invalid_argument if width < 1.
-        regions_item& borders(const stb::color& c, int width = 1) {
+        // The borders `width` pixels wide (1 by default) in colour `c`, or in the canvas colour as it was when the item
+        // was added: the same shape as stroke() of the shapes. Throws invalid_argument if width < 1.
+        regions_item& borders(int width, const stb::color& c) {
             check();
             if (width < 1) throw std::invalid_argument("canvas: border width must be >= 1");
             border_ = c;
             width_ = width;
             return *this;
         }
-        regions_item& borders(int width) { return borders(default_, width); }
+        regions_item& borders(int width = 1) { return borders(width, default_); }
+        // One pixel wide, in colour `c`: borders(1, c).
+        regions_item& borders(const stb::color& c) { return borders(1, c); }
+        // No borders (the start): undoes an earlier borders().
         regions_item& no_borders() {
             check();
             border_.reset();
@@ -451,7 +454,7 @@ public:
         friend class canvas;
         enum class fill_kind { none, mean, colorize };
         regions_item(canvas* owner, region_map map, const stb::color& c)
-            : owner_(owner), map_(std::move(map)), default_(c), border_(c) {}
+            : owner_(owner), map_(std::move(map)), default_(c) {}
         void check() const { owner_->check(); }
 
         canvas* owner_;

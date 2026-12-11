@@ -8,7 +8,7 @@
 //   region_map sp = stb::superpixel(img, 300).run();               // SLICO by default
 //   region_map sn = stb::superpixel(img, 300).method(superpixel_method::snic).compactness(20).run();
 //   canvas c(img);                                                // regions are drawn on a canvas:
-//   c.add_regions(sp).fill_mean().borders(color(255, 255, 0), 2);   // every region in its mean colour, with borders on top
+//   c.add_regions(sp).fill_mean().borders(2, color(255, 255, 0));   // every region in its mean colour, with borders on top
 //   image8u mosaic = c.finish();
 //   int region_of_pixel = sp.region_of(x, y);                      // 0 .. sp.count() - 1
 //

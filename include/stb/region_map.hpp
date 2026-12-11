@@ -9,7 +9,7 @@
 //   std::vector<component_stat> st = regions.stats();                           // size, box and centroid of every region
 //   mat32f means = regions.mean_colors(img);                                    // the mean of every region, per channel
 //
-// A region_map is drawn on a canvas (stb/draw.hpp): canvas c(img); c.add_regions(regions).borders("red", 3).fill_mean();
+// A region_map is drawn on a canvas (stb/draw.hpp): canvas c(img); c.add_regions(regions).borders(3, "red").fill_mean();
 
 #include <cstdint>
 #include <utility>

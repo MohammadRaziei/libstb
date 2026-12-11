@@ -26,14 +26,14 @@ def black(h, w):
 def canvas_borders(sp, picture, color, width=1):
     """What a canvas draws for the borders of `sp` on `picture`, as an array."""
     c = stb.Canvas(picture)
-    c.add_regions(sp).borders(color, width)
+    c.add_regions(sp).borders(width, color)
     return c.finish().numpy()
 
 
 def canvas_fill(sp, picture, palette=None, mean=False):
     """What a canvas draws for the fill of `sp` (the mean colors, or a colour of its own) on `picture`, without borders."""
     c = stb.Canvas(picture)
-    item = c.add_regions(sp).no_borders()
+    item = c.add_regions(sp)
     item.fill_mean() if mean else item.fill_colorize(palette)
     return c.finish().numpy()
 
@@ -103,7 +103,7 @@ def test_width_is_the_width_of_the_line_centred_on_the_border():
     assert canvas_borders(sp, pic, "white", 1000)[..., 0].all()  # wider than the picture
     for bad in (0, -3):
         with pytest.raises(ValueError):
-            stb.Canvas(pic).add_regions(sp).borders("white", bad)
+            stb.Canvas(pic).add_regions(sp).borders(bad, "white")
 
 
 def test_the_alpha_of_the_border_color_blends_it_into_the_picture():
@@ -189,34 +189,63 @@ def halves():
     return stb.Image(a), labelled([[0] * 4 + [1] * 4] * 2)
 
 
-def test_a_canvas_draws_borders_in_the_canvas_colour_unless_told_otherwise():
+def test_a_regions_item_draws_nothing_until_told_to_and_borders_default_to_the_canvas_colour():
     pic, regions = halves()
     c = stb.Canvas(pic)
+    c.add_regions(regions)  # no borders and no fill at the start
+    assert (c.finish().numpy() == pic.numpy()).all()
+    c = stb.Canvas(pic)
     c.set_color("white")
-    c.add_regions(regions)
+    c.add_regions(regions).borders()  # one pixel wide, in the canvas colour
     out = c.finish().numpy()
     assert out[:, 3].tolist() == [[255, 255, 255]] * 2
     assert (out[:, :3] == pic.numpy()[:, :3]).all() and (out[:, 4:] == pic.numpy()[:, 4:]).all()
     c = stb.Canvas(pic)
-    item = c.add_regions(regions).borders("red", 2)
+    item = c.add_regions(regions).borders(2, "red")
     assert isinstance(item, stb.CanvasRegions)
     out = c.finish().numpy()
     assert [out[0, x].tolist() for x in (3, 4)] == [[255, 0, 0]] * 2
     assert out[0, 2].tolist() == [100, 0, 0]
 
 
+def test_borders_take_the_width_first_like_stroke_and_the_color_is_optional():
+    pic, regions = halves()
+    c = stb.Canvas(pic)
+    c.set_color("white")
+    c.add_regions(regions).borders(2)  # the width alone: the canvas colour
+    out = c.finish().numpy()
+    assert [out[0, x].tolist() for x in (3, 4)] == [[255, 255, 255]] * 2
+    c = stb.Canvas(pic)
+    c.add_regions(regions).borders(color="red")  # the color alone: one pixel wide
+    out = c.finish().numpy()
+    assert out[0, 3].tolist() == [255, 0, 0] and out[0, 4].tolist() == pic.numpy()[0, 4].tolist()
+    # a number is never a color for borders (it would be taken for the width), not even as a gray level
+    for bad in ((1, 77), (2, 0.5), (2.5,)):  # (77,) is not here: borders(77) is a width of 77 pixels
+        with pytest.raises(TypeError):
+            stb.Canvas(pic).add_regions(regions).borders(*bad)
+    # only the color, as a name or as a tuple: one pixel wide, the same as borders(1, color)
+    for color in ("red", (255, 0, 0), "#ff0000"):
+        c = stb.Canvas(pic)
+        c.add_regions(regions).borders(color)
+        assert (c.finish().numpy() == canvas_borders(regions, pic, color)).all()
+        assert canvas_borders(regions, pic, color)[0, 3].tolist() == [255, 0, 0]
+    # the old order, color first, is an error and not a gray level or a width
+    with pytest.raises(TypeError):
+        stb.Canvas(pic).add_regions(regions).borders("red", 3)
+
+
 def test_a_canvas_fills_regions_with_the_mean_colour_or_a_palette():
     pic, regions = halves()
     c = stb.Canvas(pic)
-    c.add_regions(regions).no_borders().fill_mean()
+    c.add_regions(regions).fill_mean()
     out = c.finish().numpy()
     assert (out[:, :4] == [150, 0, 0]).all() and (out[:, 4:] == [0, 0, 60]).all()
     c = stb.Canvas(pic)
-    c.add_regions(regions).no_borders().fill_colorize(["#010203", (4, 5, 6)])
+    c.add_regions(regions).fill_colorize(["#010203", (4, 5, 6)])
     out = c.finish().numpy()
     assert out[1, 3].tolist() == [1, 2, 3] and out[0, 4].tolist() == [4, 5, 6]
     c = stb.Canvas(pic)
-    c.add_regions(regions).no_borders().fill_colorize()
+    c.add_regions(regions).fill_colorize()
     gold = c.finish().numpy()
     assert gold[0, 0].tolist() == [242, 85, 85] and gold[1, 7].tolist() == [85, 131, 242]  # the golden-angle colors of regions 0 and 1
 
@@ -225,7 +254,7 @@ def test_the_mean_is_of_the_picture_below_the_item_and_a_later_item_is_on_top():
     pic, regions = halves()
     c = stb.Canvas(pic)
     c.add_rect(0, 0, 8, 2).fill("white")
-    c.add_regions(regions).no_borders().fill_mean()
+    c.add_regions(regions).fill_mean()
     c.add_rect(0, 0, 2, 2).fill("red")
     out = c.finish().numpy()
     assert out[1, 5].tolist() == [255, 255, 255] and out[0, 0].tolist() == [255, 0, 0]
@@ -237,10 +266,10 @@ def test_opacity_and_no_fill_no_borders_on_a_canvas_region_item():
     c.add_regions(regions).fill_mean().opacity(0.0)
     assert (c.finish().numpy() == pic.numpy()).all()
     c = stb.Canvas(pic)
-    c.add_regions(regions).no_borders().no_fill()
+    c.add_regions(regions).borders(3, "red").fill_mean().no_borders().no_fill()  # no_borders and no_fill undo them
     assert (c.finish().numpy() == pic.numpy()).all()
     c = stb.Canvas(pic)
-    c.add_regions(regions).no_borders().fill_mean().opacity(0.5)
+    c.add_regions(regions).fill_mean().opacity(0.5)
     assert c.finish().numpy()[0, 0, 0] == 125  # halfway between 100 and the mean 150
 
 
@@ -251,7 +280,7 @@ def test_a_canvas_checks_what_it_is_given_for_regions():
         c.add_regions(labelled([[0, 0], [0, 0]]))  # not the size of the picture
     item = c.add_regions(regions)
     with pytest.raises(ValueError):
-        item.borders("red", 0)
+        item.borders(0, "red")
     with pytest.raises(ValueError):
         item.opacity(1.5)
     with pytest.raises(ValueError):

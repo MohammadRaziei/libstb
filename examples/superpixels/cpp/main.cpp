@@ -18,17 +18,17 @@ int main() {
 
     // ...and every region painted with its mean color.
     stb::canvas mean(img);
-    mean.add_regions(regions).no_borders().fill_mean();
+    mean.add_regions(regions).fill_mean();
     mean.finish().write("out/mean_color.png");
 
     // A border of any color and any width in pixels, centred on the edge between two regions.
     stb::canvas thick(img);
-    thick.add_regions(regions).borders(stb::color(0, 255, 160), 3);
+    thick.add_regions(regions).borders(3, stb::color(0, 255, 160));
     thick.finish().write("out/thick_borders.png");
 
     // Every region in a color of its own, to see the map itself.
     stb::canvas colorized(img);
-    colorized.add_regions(regions).no_borders().fill_colorize();
+    colorized.add_regions(regions).fill_colorize();
     colorized.finish().write("out/colorized.png");
 
     // What each region is made of: its size, its bounding box and its centroid. Here the largest one, and its mask.

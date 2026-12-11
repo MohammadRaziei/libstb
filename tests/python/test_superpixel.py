@@ -57,7 +57,7 @@ def test_regions_do_not_cross_borders_between_flat_colours(method):
     img = quadrants()
     sp = stb.superpixels(img, count=64, method=method)
     c = stb.Canvas(img)
-    c.add_regions(sp).no_borders().fill_mean()
+    c.add_regions(sp).fill_mean()
     assert np.array_equal(c.finish().numpy(), np.asarray(img))
 
 

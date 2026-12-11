@@ -438,21 +438,32 @@ void bind_font(nb::module_& m) {
             "Scales the image's alpha, 0..1 (1 by default). ValueError outside 0..1.");
 
     using regions_item = stb::canvas::regions_item;
+    // The colour of a border: as everywhere, except that a number is refused (it would be the width, not a gray level).
+    static const auto border_colour = [](nb::handle c) {
+        if (nb::isinstance<nb::int_>(c) || nb::isinstance<nb::float_>(c))
+            throw nb::type_error("borders: a color is a name, '#rrggbb' or a tuple, not a number (the width is the first argument)");
+        return text_colour(c);
+    };
     nb::class_<regions_item>(
         m, "CanvasRegions",
-        "The regions of a RegionMap on a Canvas, as returned by Canvas.add_regions(). It starts with the borders between the \n"
-        "regions in the Canvas colour, one pixel wide, and no fill; the fill is drawn first, then the borders. Each method \n"
+        "The regions of a RegionMap on a Canvas, as returned by Canvas.add_regions(). It starts with no borders and no fill, so \n"
+        "it draws nothing until borders() or a fill_* is called; the fill is drawn first, then the borders. Each method \n"
         "changes this item only and returns it, so calls chain. Every method raises ValueError once the Canvas was finished.")
         .def(
             "borders",
-            [](regions_item& t, nb::handle color, int width) -> regions_item& {
-                if (color.is_valid() && !color.is_none()) return t.borders(text_colour(color), width);
+            [](regions_item& t, int width, nb::handle color) -> regions_item& {
+                if (color.is_valid() && !color.is_none()) return t.borders(width, border_colour(color));
                 return t.borders(width);
             },
-            "color"_a = nb::none(), "width"_a = 1, keep,
-            "The borders in `color` (the Canvas colour as it was when the item was added if left out), `width` pixels wide. "
-            "ValueError if width < 1.")
-        .def("no_borders", [](regions_item& t) -> regions_item& { return t.no_borders(); }, keep, "Draw no borders.")
+            "width"_a = 1, "color"_a = nb::none(), keep,
+            "The borders `width` pixels wide (1 by default), in `color` (the Canvas colour as it was when the item was added if left out). "
+            "The same shape as stroke() of the shapes. A color is a name, '#rrggbb' or a tuple: a number is not one (TypeError), so that "
+            "it cannot be taken for the width. ValueError if width < 1.")
+        .def(
+            "borders", [](regions_item& t, nb::handle color) -> regions_item& { return t.borders(1, border_colour(color)); }, "color"_a, keep,
+            "borders(color): one pixel wide, in `color`, the shorthand of borders(1, color). The first argument is the width when it is an int and "
+            "the color otherwise (a name, a tuple), so borders(\"red\") and borders(3, \"red\") work and borders(\"red\", 3) is a TypeError.")
+        .def("no_borders", [](regions_item& t) -> regions_item& { return t.no_borders(); }, keep, "Draw no borders (the start): undoes an earlier borders().")
         .def("fill_mean", [](regions_item& t) -> regions_item& { return t.fill_mean(); }, keep,
              "Fill every region with the mean colour of the picture below it, as it is when this item is reached.")
         .def(
