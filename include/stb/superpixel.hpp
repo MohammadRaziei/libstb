@@ -7,8 +7,9 @@
 //   image8u img = image8u::decode(bytes, size);
 //   region_map sp = stb::superpixel(img, 300).run();               // SLICO by default
 //   region_map sn = stb::superpixel(img, 300).method(superpixel_method::snic).compactness(20).run();
-//   image8u mosaic = sp.mean_color(img);                          // every region in its mean colour
-//   image8u lines = sp.borders().color(color(255, 255, 0)).width(2).draw(img);   // region borders on the picture
+//   canvas c(img);                                                // regions are drawn on a canvas:
+//   c.add_regions(sp).fill_mean().borders(color(255, 255, 0), 2);   // every region in its mean colour, with borders on top
+//   image8u mosaic = c.finish();
 //   int region_of_pixel = sp.label(x, y);                         // 0 .. sp.count() - 1
 //
 // The algorithms are SLIC and SLICO (Achanta et al., "SLIC Superpixels Compared to State-of-the-Art

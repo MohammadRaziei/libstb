@@ -9,24 +9,28 @@ import Compare from '@site/src/components/Compare';
 A `RegionMap` (`stb::region_map` in C++) is a label for every pixel: the region the pixel is in, a number from 0 to `count - 1`. A region is whatever carries a label, so it need not be one piece. Segmentations give one ([superpixels](superpixels) today, and the pieces of [connected components](components) can be turned into one), and you can build one from any array of labels. What follows works on every map. It has:
 
 - `count`, the number of regions, and `label(x, y)`, the region of a pixel;
-- `borders()`, how the borders between the regions are drawn: `draw(img)` puts them on a picture (a gray picture becomes RGB) and `layer()` is an RGBA image that is transparent except where a region ends;
-- `mean_color(img)`, the picture with every pixel replaced by the mean of its region, which is the picture rebuilt from the regions alone, and `mean_colors(img)`, the same means as numbers, one per region and not rounded;
-- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`), and `mask(region)`, a gray image that is 255 inside one region;
-- `colorize()`, every region in a color of its own, or `colorize(palette)` with your colors.
+- `mean_colors(img)`, the mean of every region as numbers, one per region and not rounded;
+- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`), and `mask(region)`, a gray image that is 255 inside one region.
+
+A map is drawn on a [`Canvas`](#on-a-canvas), together with the texts, the shapes and the images: its borders, every region in the mean color of the picture below it, or every region in a color of its own.
 
 ## Borders
 
-`borders()` gives a small builder with a color and a width, and `draw(img)` or `layer()` does the work. In C++ the settings chain in any order, in Python they are the arguments of `borders`:
+The borders are a line between the regions, in the color and the width you give to `borders` of the canvas item:
 
 ```cpp
-const stb::image pic = regions.borders().color(stb::color(0, 255, 160)).width(3).draw(img);
+stb::canvas c(img);
+c.add_regions(regions).borders(stb::color(0, 255, 160), 3);
+const stb::image pic = c.finish();
 ```
 
 ```python
-pic = regions.borders(color=(0, 255, 160), width=3).draw(img)
+c = stb.Canvas(img)
+c.add_regions(regions).borders((0, 255, 160), 3)
+pic = c.finish()
 ```
 
-The default is a red line one pixel wide. `width` is the width of the line in pixels, 1 or more. With 1 a pixel is on the border when its right or lower neighbor is in another region, so the line lies on the left or upper side of the edge. With more, that line is grown by a disk of that diameter: the border is centred on the edge (for an odd width the extra pixel is on the left or upper side) and its ends are round. The alpha of `color` blends the border into the picture in `draw`, and is the alpha of the line in `layer`. The map must outlive the builder: in C++ a temporary map is refused when it compiles.
+`width` is the width of the line in pixels, 1 or more. With 1 a pixel is on the border when its right or lower neighbor is in another region, so the line lies on the left or upper side of the edge. With more, that line is grown by a disk of that diameter: the border is centred on the edge (for an odd width the extra pixel is on the left or upper side) and its ends are round. The alpha of the color blends the line into the picture.
 
 You can also build the map yourself. In C++ `stb::region_map(labels, count)` takes a one-channel `mat32i`; in Python `stb.RegionMap(labels, count=None)` takes an `int32` array of shape (H, W) and copies it. Every label must be in `[0, count)`; `count` is the largest label plus one when it is left out. All the calls above work on such a map.
 
@@ -41,7 +45,7 @@ The pieces `connected_components` found are a map too: `stb::region_map(stb::con
 
 ## On a canvas
 
-A `Canvas` can draw the regions together with texts, shapes and images, in the order you add them. `add_regions(regions)` adds an item that starts with the borders in the canvas color, one pixel wide, and no fill. Its fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
+A `Canvas` draws the regions together with texts, shapes and images, in the order you add them, and it is the only way to draw a map. `add_regions(regions)` adds an item that starts with the borders in the canvas color, one pixel wide, and no fill. Its fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
 
 ```cpp
 stb::canvas c(photo);
@@ -65,13 +69,10 @@ out = c.finish()
 
 <Differ rows={[
   ['Count, label of a pixel', '`regions.count`, `regions.label(x, y)`', '`regions.count()`, `regions.label(x, y)`'],
-  ['Borders on the picture', '`regions.borders(color=, width=).draw(img)`', '`regions.borders().color(c).width(n).draw(img)`'],
-  ['Borders as a layer', '`regions.borders(color=, width=).layer()`', '`regions.borders().color(c).width(n).layer()`'],
-  ['Mean colors', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_color(img)`, `regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
+  ['Mean colors', '`regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
   ['Size, box, centroid', '`regions.stats()` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
-  ['A color per region', '`regions.colorize(palette=None)`', '`regions.colorize()`, `regions.colorize(palette)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
-  ['On a canvas', '`canvas.add_regions(regions).borders(color, width).fill_mean()`', '`c.add_regions(regions).borders(color, width).fill_mean()`'],
+  ['Borders, mean colors, a color per region', '`canvas.add_regions(regions).borders(color, width)`, `.fill_mean()`, `.fill_colorize(palette=None)`', '`c.add_regions(regions).borders(color, width)`, `.fill_mean()`, `.fill_colorize(palette)`'],
   ['From connected components', '`stb.RegionMap(components)`', '`stb::region_map(components)`'],
 ]} />

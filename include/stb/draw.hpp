@@ -386,7 +386,7 @@ public:
     // are the settings of both, as for an image_item.
     class regions_item {
     public:
-        // The borders in colour `c`, `width` pixels wide (see region_map::borders), or in the canvas colour as it was when
+        // The borders in colour `c`, `width` pixels wide (see region_map), or in the canvas colour as it was when
         // the item was added. Throws invalid_argument if width < 1.
         regions_item& borders(const stb::color& c, int width = 1) {
             check();
@@ -401,14 +401,13 @@ public:
             border_.reset();
             return *this;
         }
-        // Every region in the mean colour of the picture below it, as it is when the item is reached (see
-        // region_map::mean_color).
+        // Every region in the mean colour of the picture below it, as it is when the item is reached.
         regions_item& fill_mean() {
             check();
             fill_ = fill_kind::mean;
             return *this;
         }
-        // Every region in a colour of its own (see region_map::colorize), or in the colours of `palette`, region r
+        // Every region in a colour of its own (going round the hue circle by the golden angle), or in the colours of `palette`, region r
         // getting palette[r % size]. Throws invalid_argument if the palette is empty.
         regions_item& fill_colorize() {
             check();
@@ -600,15 +599,11 @@ private:
     // The fill, then the borders, each one layer through image::blend with the item's settings.
     void draw_regions(const regions_item& r) {
         if (r.fill_ != regions_item::fill_kind::none) {
-            const image fill = r.fill_ == regions_item::fill_kind::mean ? r.map_.mean_color(img_)
-                               : r.palette_.empty()                      ? r.map_.colorize()
-                                                                         : r.map_.colorize(r.palette_);
+            const image fill = r.fill_ == regions_item::fill_kind::mean ? r.map_.mean_picture(img_) : r.map_.colorize_picture(r.palette_);
             img_.blend(fill, 0, 0, r.mode_, r.opacity_, r.op_);
         }
         if (r.border_) {
-            region_borders b = r.map_.borders();
-            b.color(*r.border_).width(r.width_);
-            img_.blend(b.layer(), 0, 0, r.mode_, r.opacity_, r.op_);
+            img_.blend(r.map_.border_layer(*r.border_, r.width_), 0, 0, r.mode_, r.opacity_, r.op_);
         }
     }
 

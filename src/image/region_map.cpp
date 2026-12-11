@@ -26,7 +26,7 @@ region_map region_map::copy() const {
 namespace {
 
 // The pixels of the border of the map: 1 where it is, 0 elsewhere. Width 1 is the pixels whose right or lower
-// neighbour has another label; a larger one grows that line by a disk of that diameter (see region_borders).
+// neighbour has another label; a larger one grows that line by a disk of that diameter (see region_map::border_layer).
 std::vector<std::uint8_t> border_mask(const mat32i& L, int width) {
     const int w = L.width(), h = L.height();
     std::vector<std::uint8_t> thin(std::size_t(w) * std::size_t(h), 0);
@@ -92,7 +92,7 @@ region_sums sum_regions(const mat32i& labels, int count, const mat8u& src) {
     return r;
 }
 
-// The palette of colorize(): the golden angle round the hue circle.
+// The default palette of colorize_picture(): the golden angle round the hue circle.
 color golden_color(std::int32_t label) {
     const double hue = std::fmod(double(label) * 0.6180339887498949, 1.0) * 6.0;
     const double s = 0.65, v = 0.95;
@@ -113,61 +113,23 @@ color golden_color(std::int32_t label) {
 
 }  // namespace
 
-region_borders region_map::borders() const& { return region_borders(*this); }
-
-region_borders& region_borders::width(int pixels) & {
-    if (pixels < 1) throw std::invalid_argument("width must be >= 1");
-    width_ = pixels;
-    return *this;
-}
-
-image8u region_borders::layer() const {
-    const region_map& map = *map_;
-    if (map.empty()) return image8u();
-    const std::vector<std::uint8_t> border = border_mask(map.labels(), width_);
-    image8u out(map.width(), map.height(), pixel_format::rgba);
+image8u region_map::border_layer(const color& c, int width) const {
+    if (width < 1) throw std::invalid_argument("width must be >= 1");
+    if (empty()) return image8u();
+    const std::vector<std::uint8_t> border = border_mask(labels_, width);
+    image8u out(this->width(), height(), pixel_format::rgba);
     std::uint8_t* d = out.data();
     for (std::size_t p = 0; p < border.size(); ++p) {
         if (!border[p]) continue;
-        d[p * 4 + 0] = color_.r();
-        d[p * 4 + 1] = color_.g();
-        d[p * 4 + 2] = color_.b();
-        d[p * 4 + 3] = color_.a();
+        d[p * 4 + 0] = c.r();
+        d[p * 4 + 1] = c.g();
+        d[p * 4 + 2] = c.b();
+        d[p * 4 + 3] = c.a();
     }
     return out;
 }
 
-image8u region_borders::draw(const mat8u& src) const {
-    const region_map& map = *map_;
-    if (src.width() != map.width() || src.height() != map.height())
-        throw std::invalid_argument("src must have the size of the label map");
-    if (map.empty()) return image8u();
-    const int ch = src.channels();
-    if (ch > 4) throw std::invalid_argument("src must have at most 4 channels");
-    const bool alpha = ch == 2 || ch == 4;
-    const std::vector<std::uint8_t> border = border_mask(map.labels(), width_);
-    const unsigned a = color_.a(), rgb[3] = {color_.r(), color_.g(), color_.b()};
-    image8u out(map.width(), map.height(), alpha ? pixel_format::rgba : pixel_format::rgb);
-    const std::size_t oc = std::size_t(out.channels());
-    const std::size_t N = map.labels().size();
-    const std::uint8_t* s = src.data();
-    std::uint8_t* d = out.data();
-    for (std::size_t p = 0; p < N; ++p) {
-        const std::uint8_t* sp = s + p * std::size_t(ch);
-        std::uint8_t* dp = d + p * oc;
-        if (ch < 3) {
-            dp[0] = dp[1] = dp[2] = sp[0];
-            if (alpha) dp[3] = sp[1];
-        } else {
-            for (int k = 0; k < ch; ++k) dp[k] = sp[k];
-        }
-        if (border[p])
-            for (int k = 0; k < 3; ++k) dp[k] = std::uint8_t((unsigned(dp[k]) * (255 - a) + rgb[k] * a + 127) / 255);  // a = 255 gives rgb[k]
-    }
-    return out;
-}
-
-image8u region_map::mean_color(const mat8u& src) const {
+image8u region_map::mean_picture(const mat8u& src) const {
     if (src.width() != width() || src.height() != height())
         throw std::invalid_argument("src must have the size of the label map");
     if (src.channels() > 4) throw std::invalid_argument("src must have at most 4 channels");
@@ -244,16 +206,13 @@ image8u region_map::mask(int region) const {
     return out;
 }
 
-image8u region_map::colorize() const {
-    std::vector<color> palette(static_cast<std::size_t>(count_));
-    for (std::size_t l = 0; l < palette.size(); ++l) palette[l] = golden_color(std::int32_t(l));
-    if (palette.empty()) return image8u();  // a default-constructed map has no regions and no pixels
-    return colorize(palette);
-}
-
-image8u region_map::colorize(const std::vector<color>& palette) const {
-    if (palette.empty()) throw std::invalid_argument("the palette must have at least one colour");
+image8u region_map::colorize_picture(const std::vector<color>& given) const {
     if (empty()) return image8u();
+    std::vector<color> palette = given;
+    if (palette.empty()) {
+        palette.resize(static_cast<std::size_t>(count_));
+        for (std::size_t l = 0; l < palette.size(); ++l) palette[l] = golden_color(std::int32_t(l));
+    }
     image8u out(width(), height(), pixel_format::rgb);
     const std::size_t N = labels_.size();
     const std::int32_t* L = labels_.data();

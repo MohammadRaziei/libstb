@@ -19,23 +19,38 @@ def quadrants(n=80):
     return stb.Image(a)
 
 
+def black(h, w):
+    return stb.Image(np.zeros((h, w, 3), np.uint8))
+
+
+def canvas_borders(sp, picture, color, width=1):
+    """What a canvas draws for the borders of `sp` on `picture`, as an array."""
+    c = stb.Canvas(picture)
+    c.add_regions(sp).borders(color, width)
+    return c.finish().numpy()
+
+
+def canvas_fill(sp, picture, palette=None, mean=False):
+    """What a canvas draws for the fill of `sp` (the mean colors, or a colour of its own) on `picture`, without borders."""
+    c = stb.Canvas(picture)
+    item = c.add_regions(sp).no_borders()
+    item.fill_mean() if mean else item.fill_colorize(palette)
+    return c.finish().numpy()
+
+
 def test_superpixels_give_a_region_map_and_repr_names_it():
     assert isinstance(noise(8, 8).superpixels(count=4), stb.RegionMap)
     assert repr(noise(8, 6).superpixels(count=4)).startswith("RegionMap(6x8")
 
 
-def test_borders_and_mean_color():
+def test_a_canvas_draws_the_borders_and_the_mean_colors_of_a_map():
     img = quadrants(40)
     sp = img.superpixels(count=16)
-    b = np.asarray(sp.borders((10, 20, 30, 255)).layer())
-    assert b.shape == (40, 40, 4) and set(np.unique(b[..., 3])) <= {0, 255}
-    ov = np.asarray(sp.borders("#ffffff").draw(img))
-    assert ov.shape == (40, 40, 3) and (ov == 255).all(axis=2).any()
-    gray = stb.Image(np.arange(1600, dtype=np.uint8).reshape(40, 40, 1))
-    assert np.asarray(sp.borders().draw(gray)).shape == (40, 40, 3)  # gray becomes RGB so that the colour shows
-    assert np.asarray(sp.mean_color(gray)).shape == (40, 40, 1)
+    lines = canvas_borders(sp, img, "#ffffff")
+    assert lines.shape == (40, 40, 3) and (lines == 255).all(axis=2).any()
+    assert canvas_fill(sp, img, mean=True).shape == (40, 40, 3)
     with pytest.raises(ValueError):
-        sp.mean_color(noise(41, 40))
+        stb.Canvas(noise(41, 40)).add_regions(sp)  # not the size of the map
 
 
 def test_the_labels_view_keeps_the_map_alive():
@@ -78,42 +93,26 @@ def test_a_map_from_your_own_labels_copies_them_and_checks_them():
 
 def test_width_is_the_width_of_the_line_centred_on_the_border():
     sp = labelled([[0, 0, 0, 1, 1, 1]] * 3)  # the border is between column 2 and column 3
+    pic = black(3, 6)
 
     def columns(t):
-        return np.flatnonzero(np.asarray(sp.borders("white", t).layer())[0, :, 3]).tolist()
+        return np.flatnonzero(canvas_borders(sp, pic, "white", t)[0, :, 0]).tolist()
 
     assert columns(1) == [2] and columns(2) == [2, 3] and columns(3) == [1, 2, 3] and columns(4) == [1, 2, 3, 4]
-    assert (np.asarray(sp.borders("white").layer()) == np.asarray(sp.borders("white", 1).layer())).all()
-    assert np.asarray(sp.borders("white", 1000).layer())[..., 3].all()  # wider than the picture
-    gray = stb.Image(np.zeros((3, 6, 1), np.uint8))
-    wide = np.asarray(sp.borders((255, 255, 255), width=2).draw(gray))
-    assert np.flatnonzero(wide[0, :, 0]).tolist() == [2, 3]
+    assert (canvas_borders(sp, pic, "white") == canvas_borders(sp, pic, "white", 1)).all()
+    assert canvas_borders(sp, pic, "white", 1000)[..., 0].all()  # wider than the picture
     for bad in (0, -3):
         with pytest.raises(ValueError):
-            sp.borders("white", bad)
-    with pytest.raises(ValueError):
-        sp.borders().draw(noise(5, 3))  # not the size of the map
-        with pytest.raises(ValueError):
-            sp.borders(width=bad)
+            stb.Canvas(pic).add_regions(sp).borders("white", bad)
 
 
-def test_draw_blends_with_the_alpha_of_the_color():
+def test_the_alpha_of_the_border_color_blends_it_into_the_picture():
     sp = labelled([[0, 1]])
-    img = stb.Image(np.array([[[100, 100, 100, 77], [100, 100, 100, 200]]], np.uint8))
-    assert np.asarray(sp.borders((200, 0, 50)).draw(img))[0, 0].tolist() == [200, 0, 50, 77]  # opaque: replaced, alpha kept
-    assert np.asarray(sp.borders((200, 0, 50, 128)).draw(img))[0, 0].tolist() == [150, 50, 75, 77]
-    assert np.asarray(sp.borders((200, 0, 50, 0)).draw(img))[0, 0].tolist() == [100, 100, 100, 77]
-
-
-def test_a_borders_object_keeps_its_map_alive_and_can_be_used_twice():
-    import gc
-    b = labelled([[0, 0, 1, 1]]).borders((0, 0, 255), width=2)  # the map is a temporary
-    gc.collect()
-    layer = np.asarray(b.layer())
-    assert layer[0, :, 3].tolist() == [0, 255, 255, 0] and layer[0, 1].tolist() == [0, 0, 255, 255]
-    gray = stb.Image(np.full((1, 4, 1), 9, np.uint8))
-    assert (np.asarray(b.draw(gray)) == np.asarray(b.draw(gray))).all()
-    assert isinstance(b, stb.RegionBorders)
+    img = stb.Image(np.full((1, 2, 3), 100, np.uint8))
+    assert canvas_borders(sp, img, (200, 0, 50))[0, 0].tolist() == [200, 0, 50]  # opaque: replaced
+    assert np.abs(canvas_borders(sp, img, (200, 0, 50, 128))[0, 0].astype(int) - [150, 50, 75]).max() <= 1
+    assert canvas_borders(sp, img, (200, 0, 50, 0))[0, 0].tolist() == [100, 100, 100]
+    assert canvas_borders(sp, img, (200, 0, 50))[0, 1].tolist() == [100, 100, 100]  # not on the border: untouched
 
 
 def test_stats_gives_size_box_and_centroid_as_the_stats_of_connected_components_do():
@@ -148,23 +147,23 @@ def test_mean_colors_are_unrounded_per_region_and_channel():
     sp2 = rgb.superpixels(count=6)
     m2 = sp2.mean_colors(rgb)
     assert m2.shape == (sp2.count, 3)
-    assert (np.rint(m2).astype(np.uint8)[np.asarray(sp2.labels)] == np.asarray(sp2.mean_color(rgb))).all()
+    assert (np.rint(m2).astype(np.uint8)[np.asarray(sp2.labels)] == canvas_fill(sp2, rgb, mean=True)).all()
     with pytest.raises(ValueError):
         sp.mean_colors(noise(2, 2))
 
 
-def test_colorize_gives_every_region_its_own_color_and_takes_a_palette():
+def test_a_canvas_colorizes_every_region_in_its_own_color_and_takes_a_palette():
     sp = labelled([list(range(20))])
-    pic = np.asarray(sp.colorize())
+    pic = canvas_fill(sp, black(1, 20))
     assert pic.shape == (1, 20, 3)
     assert pic[0, 0].tolist() == [242, 85, 85] and pic[0, 1].tolist() == [85, 131, 242]
     assert len({tuple(c) for c in pic[0].tolist()}) == 20
-    assert (np.asarray(sp.colorize()) == pic).all()
+    assert (canvas_fill(sp, black(1, 20)) == pic).all()  # always the same picture
     three = labelled([[0, 1, 2]])
-    mine = np.asarray(three.colorize(["#010203", (4, 5, 6)]))
+    mine = canvas_fill(three, black(1, 3), ["#010203", (4, 5, 6)])
     assert mine[0].tolist() == [[1, 2, 3], [4, 5, 6], [1, 2, 3]]  # region 2 goes round to palette[0]
     with pytest.raises(ValueError):
-        three.colorize([])
+        stb.Canvas(black(1, 3)).add_regions(three).fill_colorize([])
 
 
 def test_a_region_map_from_components_has_the_background_as_region_zero():
@@ -176,7 +175,7 @@ def test_a_region_map_from_components_has_the_background_as_region_zero():
     assert regions.label(1, 0) == 0 and regions.label(2, 1) == 2
     assert regions.stats()[0].area == 4  # the background is region 0
     assert regions.stats()[1:] == pieces.stats  # region i is the piece stats[i - 1]
-    assert np.asarray(regions.borders().layer()).shape == (2, 3, 4)  # all that is done with regions works on it
+    assert canvas_borders(regions, black(2, 3), "red").shape == (2, 3, 3)  # all that is done with regions works on it
 
 
 # ---- Canvas.add_regions: an 8x2 picture in two halves. Left is red 100, 200, 100, 200 (mean 150), right is blue 40, 80, 40, 80
@@ -218,7 +217,8 @@ def test_a_canvas_fills_regions_with_the_mean_colour_or_a_palette():
     assert out[1, 3].tolist() == [1, 2, 3] and out[0, 4].tolist() == [4, 5, 6]
     c = stb.Canvas(pic)
     c.add_regions(regions).no_borders().fill_colorize()
-    assert (c.finish().numpy() == regions.colorize().numpy()).all()
+    gold = c.finish().numpy()
+    assert gold[0, 0].tolist() == [242, 85, 85] and gold[1, 7].tolist() == [85, 131, 242]  # the golden-angle colors of regions 0 and 1
 
 
 def test_the_mean_is_of_the_picture_below_the_item_and_a_later_item_is_on_top():

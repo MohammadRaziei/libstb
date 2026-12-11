@@ -979,26 +979,11 @@ void bind_filter(nb::module_& m) {
                  "dx"_a, "dy"_a, "sqrt(dx**2 + dy**2) of two float32 arrays of the same shape (the result of sobel()).");
 
     // ---- superpixels
-    nb::class_<stb::region_borders>(m, "RegionBorders",
-                                        "How the borders between the regions are drawn: made by RegionMap.borders(color, width).\n"
-                                        "draw(src) puts them on a picture, layer() is a transparent RGBA image of its own.")
-        .def(
-            "draw",
-            [](const stb::region_borders& b, const stb::image& src) -> stb::image {
-                nb::gil_scoped_release release;
-                return b.draw(src);
-            },
-            "src"_a,
-            "`src` with the borders drawn in: the color is blended in by its alpha (255 replaces the pixels) and the alpha\n"
-            "channel of `src` is kept. A gray image becomes RGB. ValueError if `src` is not the size of the map.")
-        .def(
-            "layer", [](const stb::region_borders& b) -> stb::image { return b.layer(); },
-            "An RGBA Image of the size of the map, transparent except on the border pixels, which have the color.");
-
     nb::class_<stb::region_map>(m, "RegionMap",
                                     "The regions of an image: a label for every pixel, 0 .. count - 1 (a region is whatever carries a\n"
                                     "label, not necessarily one piece). Made by superpixels() or Image.superpixels(), from the pieces of\n"
-                                    "connected_components(): RegionMap(components), or from your own labels: RegionMap(labels, count=None).")
+                                    "connected_components(): RegionMap(components), or from your own labels: RegionMap(labels, count=None). It is drawn\n"
+                                    "on a Canvas: Canvas.add_regions(regions).")
         .def(
             "__init__",
             [](stb::region_map* self, nb::ndarray<const std::int32_t, nb::ndim<2>, nb::c_contig, nb::device::cpu> labels, std::optional<int> count) {
@@ -1037,26 +1022,6 @@ void bind_filter(nb::module_& m) {
             },
             "x"_a, "y"_a, "The region of pixel (x, y).")
         .def(
-            "borders",
-            [](const stb::region_map& map, nb::handle color, int width) {
-                stb::region_borders b = map.borders();
-                if (color.is_valid() && !color.is_none()) b.color(text_colour(color));
-                b.width(width);
-                return b;
-            },
-            nb::keep_alive<0, 1>(), "color"_a = nb::none(), "width"_a = 1,
-            "How the region borders are drawn: a RegionBorders with draw(src) and layer(). `color` is the color of the\n"
-            "line (red by default; its alpha blends it in) and `width` is the width of the line in pixels, >= 1. With 1 the\n"
-            "line is the pixels whose right or lower neighbour is another region; with more, that line grown by a disk of that\n"
-            "diameter, so it is centred on the border and has round ends.")
-        .def(
-            "mean_color",
-            [](const stb::region_map& map, const stb::image& src) -> stb::image {
-                nb::gil_scoped_release release;
-                return map.mean_color(src);
-            },
-            "src"_a, "`src` with every pixel replaced by the mean of its region.")
-        .def(
             "mean_colors",
             [](const stb::region_map& map, const stb::image& src) {
                 stb::mat32f means;
@@ -1084,22 +1049,6 @@ void bind_filter(nb::module_& m) {
                 return map.mask(region);
             },
             "region"_a, "A gray Image: 255 on the pixels of `region`, 0 elsewhere. IndexError unless 0 <= region < count.")
-        .def(
-            "colorize",
-            [](const stb::region_map& map, nb::handle palette) -> stb::image {
-                if (palette.is_valid() && !palette.is_none()) {
-                    std::vector<stb::color> colours;
-                    for (nb::handle item : palette) colours.push_back(text_colour(item));
-                    nb::gil_scoped_release release;
-                    return map.colorize(colours);
-                }
-                nb::gil_scoped_release release;
-                return map.colorize();
-            },
-            "palette"_a = nb::none(),
-            "An RGB Image in which every region has a color of its own. Without `palette` the colors go round the hue\n"
-            "circle by the golden angle, so regions with close labels differ; with a sequence of colors region r gets\n"
-            "palette[r % len(palette)].")
         .def("copy", &stb::region_map::copy)
         .def("__repr__", [](const stb::region_map& map) {
             return "RegionMap(" + std::to_string(map.width()) + "x" + std::to_string(map.height()) + ", " +

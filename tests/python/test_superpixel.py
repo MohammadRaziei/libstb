@@ -56,7 +56,9 @@ def test_labels_cover_the_image_with_connected_regions_near_the_requested_count(
 def test_regions_do_not_cross_borders_between_flat_colours(method):
     img = quadrants()
     sp = stb.superpixels(img, count=64, method=method)
-    assert np.array_equal(np.asarray(sp.mean_color(img)), np.asarray(img))
+    c = stb.Canvas(img)
+    c.add_regions(sp).no_borders().fill_mean()
+    assert np.array_equal(c.finish().numpy(), np.asarray(img))
 
 
 def test_the_function_and_the_method_agree_and_the_enum_works():

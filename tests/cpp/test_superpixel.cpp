@@ -91,7 +91,9 @@ UTEST(libstb_superpixel_tests, test_regions_do_not_cross_the_borders_between_fla
     const stb::image8u img = quadrants(80, 80);
     for (const stb::superpixel_method me : methods) {
         const stb::region_map sp = stb::superpixel(img, 64).method(me).run();
-        const stb::image8u mean = sp.mean_color(img);
+        stb::canvas c(img);
+        c.add_regions(sp).no_borders().fill_mean();
+        const stb::image8u mean = c.finish();
         // a region holding two colours would have a mean that is neither
         EXPECT_EQ(0, std::memcmp(mean.data(), img.data(), img.size_bytes()));
     }
