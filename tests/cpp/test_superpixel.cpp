@@ -44,7 +44,7 @@ bool all_connected(const stb::region_map& m) {
     for (int y0 = 0; y0 < h; ++y0)
         for (int x0 = 0; x0 < w; ++x0) {
             if (seen[std::size_t(y0) * std::size_t(w) + std::size_t(x0)]) continue;
-            const std::int32_t l = m.label(x0, y0);
+            const std::int32_t l = m.region_of(x0, y0);
             if (++pieces_of[std::size_t(l)] > 1) return false;
             seen[std::size_t(y0) * std::size_t(w) + std::size_t(x0)] = 1;
             stack.push_back({x0, y0});
@@ -55,7 +55,7 @@ bool all_connected(const stb::region_map& m) {
                 for (int i = 0; i < 4; ++i) {
                     if (nx[i] < 0 || ny[i] < 0 || nx[i] >= w || ny[i] >= h) continue;
                     const std::size_t q = std::size_t(ny[i]) * std::size_t(w) + std::size_t(nx[i]);
-                    if (!seen[q] && m.label(nx[i], ny[i]) == l) {
+                    if (!seen[q] && m.region_of(nx[i], ny[i]) == l) {
                         seen[q] = 1;
                         stack.push_back({nx[i], ny[i]});
                     }
@@ -213,7 +213,7 @@ UTEST(libstb_superpixel_tests, test_sicle_makes_exactly_the_number_of_regions_as
         // leakage: pixels in a region whose most common block is another block (the 20 blocks are far apart in colour)
         std::vector<std::vector<int>> votes(std::size_t(sp.count()), std::vector<int>(20, 0));
         for (int y = 0; y < 80; ++y)
-            for (int x = 0; x < 100; ++x) ++votes[std::size_t(sp.label(x, y))][std::size_t(block_of[std::size_t(y) * 100 + std::size_t(x)])];
+            for (int x = 0; x < 100; ++x) ++votes[std::size_t(sp.region_of(x, y))][std::size_t(block_of[std::size_t(y) * 100 + std::size_t(x)])];
         int wrong = 0;
         for (const std::vector<int>& v : votes) {
             int total = 0, best = 0;
@@ -263,6 +263,6 @@ UTEST(libstb_superpixel_tests, test_sicle_of_a_picture_with_two_flat_halves_spli
     ASSERT_EQ(2, sp.count());
     EXPECT_TRUE(all_connected(sp));
     int changes = 0;
-    for (int x = 1; x < 8; ++x) changes += sp.label(x, 0) != sp.label(x - 1, 0);
+    for (int x = 1; x < 8; ++x) changes += sp.region_of(x, 0) != sp.region_of(x - 1, 0);
     EXPECT_EQ(1, changes);  // one border: two connected pieces of a row
 }

@@ -1015,10 +1015,10 @@ void bind_filter(nb::module_& m) {
         .def_prop_ro("labels", [](nb::handle self) { return labels_view(self); },
                      "The label of every pixel as a read-only int32 array of shape (H, W) (a view: no copy).")
         .def(
-            "label",
+            "region_of",
             [](const stb::region_map& map, int x, int y) {
                 if (x < 0 || y < 0 || x >= map.width() || y >= map.height()) throw nb::index_error("pixel out of range");
-                return map.label(x, y);
+                return map.region_of(x, y);
             },
             "x"_a, "y"_a, "The region of pixel (x, y).")
         .def(

@@ -8,7 +8,7 @@ import Compare from '@site/src/components/Compare';
 
 A `RegionMap` (`stb::region_map` in C++) is a label for every pixel: the region the pixel is in, a number from 0 to `count - 1`. A region is whatever carries a label, so it need not be one piece. Segmentations give one ([superpixels](superpixels) today, and the pieces of [connected components](components) can be turned into one), and you can build one from any array of labels. What follows works on every map. It has:
 
-- `count`, the number of regions, and `label(x, y)`, the region of a pixel;
+- `count`, the number of regions, and `region_of(x, y)`, the region of a pixel;
 - `mean_colors(img)`, the mean of every region as numbers, one per region and not rounded;
 - `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`), and `mask(region)`, a gray image that is 255 inside one region.
 
@@ -68,7 +68,7 @@ out = c.finish()
 ## API at a glance
 
 <Differ rows={[
-  ['Count, label of a pixel', '`regions.count`, `regions.label(x, y)`', '`regions.count()`, `regions.label(x, y)`'],
+  ['Count, region of a pixel', '`regions.count`, `regions.region_of(x, y)`', '`regions.count()`, `regions.region_of(x, y)`'],
   ['Mean colors', '`regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
   ['Size, box, centroid', '`regions.stats()` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],

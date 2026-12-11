@@ -62,10 +62,10 @@ def test_the_labels_view_keeps_the_map_alive():
 
 def test_label_lookup_and_repr():
     sp = noise(20, 30).superpixels(count=6)
-    assert sp.label(0, 0) == sp.labels[0, 0] and sp.label(29, 19) == sp.labels[19, 29]
+    assert sp.region_of(0, 0) == sp.labels[0, 0] and sp.region_of(29, 19) == sp.labels[19, 29]
     assert "30x20" in repr(sp)
     with pytest.raises(IndexError):
-        sp.label(30, 0)
+        sp.region_of(30, 0)
 
 
 def labelled(rows, count=None):
@@ -78,7 +78,7 @@ def test_a_map_from_your_own_labels_copies_them_and_checks_them():
     assert (sp.width, sp.height, sp.count) == (3, 2, 3)  # the count is the largest label + 1
     assert stb.RegionMap(rows, count=5).count == 5
     rows[0, 0] = 2
-    assert sp.label(0, 0) == 0  # a copy
+    assert sp.region_of(0, 0) == 0  # a copy
     assert (np.asarray(sp.labels) == [[0, 0, 1], [0, 2, 1]]).all()
     assert stb.RegionMap(rows.astype(np.int64)).count == 3  # another integer type is converted
     with pytest.raises(ValueError):
@@ -172,7 +172,7 @@ def test_a_region_map_from_components_has_the_background_as_region_zero():
     regions = stb.RegionMap(pieces)
     assert regions.count == pieces.count + 1 == 3
     assert np.asarray(regions.labels).tolist() == [[1, 0, 0], [0, 0, 2]]
-    assert regions.label(1, 0) == 0 and regions.label(2, 1) == 2
+    assert regions.region_of(1, 0) == 0 and regions.region_of(2, 1) == 2
     assert regions.stats()[0].area == 4  # the background is region 0
     assert regions.stats()[1:] == pieces.stats  # region i is the piece stats[i - 1]
     assert canvas_borders(regions, black(2, 3), "red").shape == (2, 3, 3)  # all that is done with regions works on it

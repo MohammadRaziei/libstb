@@ -5,7 +5,7 @@
 //
 //   region_map regions = stb::superpixel(img, 300).run();                      // or region_map(labels, count)
 //   region_map pieces = stb::region_map(stb::connected_components(mask));      // 0 is the background, then the pieces
-//   int r = regions.label(x, y);                                                // the region of a pixel
+//   int r = regions.region_of(x, y);                                             // the region of a pixel
 //   std::vector<component_stat> st = regions.stats();                           // size, box and centroid of every region
 //   mat32f means = regions.mean_colors(img);                                    // the mean of every region, per channel
 //
@@ -55,7 +55,7 @@ public:
     // The label of every pixel: a one-channel mat32i of the image's size.
     const mat32i& labels() const noexcept { return labels_; }
     // The region of pixel (x, y), unchecked like mat::operator().
-    std::int32_t label(int x, int y) const noexcept { return labels_(x, y); }
+    std::int32_t region_of(int x, int y) const noexcept { return labels_(x, y); }
 
     // The mean of every region, per channel, not rounded: a matrix `count()` pixels wide and one high, with the channels
     // of `src`, in which pixel r is the mean of region r (a region with no pixels, possible in a map that you made

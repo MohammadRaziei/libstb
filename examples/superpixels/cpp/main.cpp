@@ -9,7 +9,7 @@ int main() {
     // About 150 compact regions of similar color. The default method is SLICO.
     const stb::region_map regions = stb::superpixel(img, 150).run();
     stb::print("regions: ", regions.count());
-    stb::print("the region of the top-left pixel: ", regions.label(0, 0));
+    stb::print("the region of the top-left pixel: ", regions.region_of(0, 0));
 
     // The regions are drawn on a canvas, as an item like the texts and the shapes: the borders on the picture first...
     stb::canvas borders(img);

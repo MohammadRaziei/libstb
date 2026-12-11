@@ -10,7 +10,7 @@
 //   canvas c(img);                                                // regions are drawn on a canvas:
 //   c.add_regions(sp).fill_mean().borders(color(255, 255, 0), 2);   // every region in its mean colour, with borders on top
 //   image8u mosaic = c.finish();
-//   int region_of_pixel = sp.label(x, y);                         // 0 .. sp.count() - 1
+//   int region_of_pixel = sp.region_of(x, y);                      // 0 .. sp.count() - 1
 //
 // The algorithms are SLIC and SLICO (Achanta et al., "SLIC Superpixels Compared to State-of-the-Art
 // Superpixel Methods", TPAMI 2012) and SNIC (Achanta and Susstrunk, "Superpixels and Polygons using

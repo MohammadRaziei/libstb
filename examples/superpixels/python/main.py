@@ -8,7 +8,7 @@ img = stb.Image.open("sharif.jpg").thumbnail(256, 256)
 # About 150 compact regions of similar color. The default method is SLICO.
 regions = stb.superpixels(img, count=150)
 print("regions:", regions.count)
-print("the region of the top-left pixel:", regions.label(0, 0))
+print("the region of the top-left pixel:", regions.region_of(0, 0))
 
 # The regions are drawn on a Canvas, as an item like the texts and the shapes: the borders on the picture first...
 canvas = stb.Canvas(img)

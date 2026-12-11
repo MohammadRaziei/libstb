@@ -40,7 +40,7 @@ UTEST(libstb_region_map_tests, test_the_map_checks_its_labels_and_copies_explici
     stb::mat32i labels(2, 2, 1, std::vector<std::int32_t>{0, 1, 1, 2});
     const stb::region_map ok(labels.copy(), 3);
     EXPECT_EQ(3, ok.count());
-    EXPECT_EQ(2, ok.label(1, 1));
+    EXPECT_EQ(2, ok.region_of(1, 1));
     ASSERT_THROWS(stb::region_map(labels.copy(), 2), std::invalid_argument);  // label 2 is not below 2
     ASSERT_THROWS(stb::region_map(labels.copy(), 0), std::invalid_argument);
     ASSERT_THROWS(stb::region_map(stb::mat32i(2, 2, 3), 3), std::invalid_argument);  // three channels
@@ -246,9 +246,9 @@ UTEST(libstb_region_map_tests, test_a_region_map_from_components_has_the_backgro
     ASSERT_EQ(2, c.count);
     const stb::region_map r(c);  // copies the labels
     EXPECT_EQ(3, r.count());
-    EXPECT_EQ(0, r.label(1, 0));
-    EXPECT_EQ(1, r.label(0, 0));
-    EXPECT_EQ(2, r.label(2, 1));
+    EXPECT_EQ(0, r.region_of(1, 0));
+    EXPECT_EQ(1, r.region_of(0, 0));
+    EXPECT_EQ(2, r.region_of(2, 1));
     EXPECT_TRUE(r.labels().data() != c.labels.data());
     const std::vector<stb::component_stat> st = r.stats();
     EXPECT_EQ(4, st[0].area);  // the background
