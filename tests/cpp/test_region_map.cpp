@@ -247,6 +247,56 @@ UTEST(libstb_region_map_tests, test_the_alpha_of_the_border_colour_blends_it_int
     EXPECT_EQ(100, int(draw(stb::color(200, 0, 50, 0))(0, 0, 0)));  // alpha 0 draws nothing
 }
 
+UTEST(libstb_region_map_tests, test_adjacency_gives_the_pairs_that_touch_and_the_length_of_their_border) {
+    // 0 0 1
+    // 0 2 1
+    // 2 2 1
+    const stb::region_map sp(stb::mat32i(3, 3, 1, std::vector<std::int32_t>{0, 0, 1, 0, 2, 1, 2, 2, 1}), 3);
+    const std::vector<stb::region_edge>& edges = sp.adjacency();
+    ASSERT_EQ(3u, edges.size());
+    EXPECT_TRUE(edges[0] == (stb::region_edge{0, 1, 1}));  // one pair of pixels: the top row
+    EXPECT_TRUE(edges[1] == (stb::region_edge{0, 2, 3}));  // the middle row, and two pairs of pixels one above the other
+    EXPECT_TRUE(edges[2] == (stb::region_edge{1, 2, 2}));  // the middle and the bottom row
+    EXPECT_TRUE(edges[0] != edges[1]);
+    EXPECT_TRUE(&edges == &sp.adjacency());  // found once
+    EXPECT_TRUE(sp.neighbors(0) == (std::vector<int>{1, 2}));
+    EXPECT_TRUE(sp.neighbors(1) == (std::vector<int>{0, 2}));
+    EXPECT_TRUE(sp.neighbors(2) == (std::vector<int>{0, 1}));
+
+    // regions that only meet at a corner do not touch: 1 and 2 are on the diagonal
+    const stb::region_map corner(stb::mat32i(2, 2, 1, std::vector<std::int32_t>{0, 1, 2, 0}), 3);
+    ASSERT_EQ(2u, corner.adjacency().size());
+    EXPECT_TRUE(corner.adjacency()[0] == (stb::region_edge{0, 1, 2}));
+    EXPECT_TRUE(corner.adjacency()[1] == (stb::region_edge{0, 2, 2}));
+    EXPECT_TRUE(corner.neighbors(1) == (std::vector<int>{0}));
+    EXPECT_TRUE(corner.neighbors(2) == (std::vector<int>{0}));
+
+    // a region with no pixel (a map of your own) touches nothing; one region alone has no pair
+    const stb::region_map holes(stb::mat32i(2, 1, 1, std::vector<std::int32_t>{0, 2}), 4);
+    EXPECT_TRUE(holes.neighbors(1).empty());
+    EXPECT_TRUE(holes.neighbors(3).empty());
+    EXPECT_TRUE(holes.neighbors(0) == (std::vector<int>{2}));
+    const stb::region_map alone(stb::mat32i(2, 2, 1, std::vector<std::int32_t>{0, 0, 0, 0}), 1);
+    EXPECT_TRUE(alone.adjacency().empty());
+    EXPECT_TRUE(alone.neighbors(0).empty());
+
+    ASSERT_THROWS(sp.neighbors(-1), std::out_of_range);
+    ASSERT_THROWS(sp.neighbors(3), std::out_of_range);
+    ASSERT_THROWS(stb::region_map().neighbors(0), std::out_of_range);
+    EXPECT_TRUE(stb::region_map().adjacency().empty());
+
+    // a copy has its own, a move takes them, and a temporary map gives a copy that does not dangle
+    const stb::region_map copy = sp.copy();
+    EXPECT_TRUE(copy.adjacency() == sp.adjacency());
+    EXPECT_TRUE(&copy.adjacency() != &sp.adjacency());
+    stb::region_map moved = sp.copy();
+    const stb::region_map taken(std::move(moved));
+    EXPECT_TRUE(taken.neighbors(1) == (std::vector<int>{0, 2}));
+    const std::vector<int> from_temporary = sp.copy().neighbors(0);
+    EXPECT_TRUE(from_temporary == (std::vector<int>{1, 2}));
+    EXPECT_EQ(3u, sp.copy().adjacency().size());
+}
+
 UTEST(libstb_region_map_tests, test_stats_are_found_once_and_follow_a_copy_and_a_move) {
     const stb::region_map sp(stb::mat32i(3, 2, 1, std::vector<std::int32_t>{0, 0, 1, 0, 2, 1}), 3);
     const std::vector<stb::component_stat>& a = sp.stats();

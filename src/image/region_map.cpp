@@ -47,6 +47,43 @@ std::vector<component_stat> compute_stats(const mat32i& labels_, int count_) {
     return out;
 }
 
+// The pairs of regions that touch, with the length of their common border, and the sorted list of neighbours of every region.
+void compute_adjacency(const mat32i& L, int count, std::vector<region_edge>& edges, std::vector<std::vector<int>>& neighbors) {
+    edges.clear();
+    neighbors.assign(std::size_t(count), {});
+    if (L.empty()) return;
+    const int w = L.width(), h = L.height();
+    // one key (low region, high region) for every pair of side-by-side pixels that are in two regions: sorted, equal keys are one edge
+    std::vector<std::uint64_t> keys;
+    const auto key = [](std::int32_t a, std::int32_t b) {
+        const std::uint32_t lo = std::uint32_t(std::min(a, b)), hi = std::uint32_t(std::max(a, b));
+        return (std::uint64_t(lo) << 32) | hi;
+    };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const std::int32_t l = L(x, y);
+            if (x + 1 < w && L(x + 1, y) != l) keys.push_back(key(l, L(x + 1, y)));
+            if (y + 1 < h && L(x, y + 1) != l) keys.push_back(key(l, L(x, y + 1)));
+        }
+    std::sort(keys.begin(), keys.end());
+    for (std::size_t i = 0; i < keys.size();) {
+        std::size_t j = i;
+        while (j < keys.size() && keys[j] == keys[i]) ++j;
+        region_edge e;
+        e.a = int(keys[i] >> 32);
+        e.b = int(keys[i] & 0xffffffffu);
+        e.length = int(j - i);
+        edges.push_back(e);
+        i = j;
+    }
+    // edges are sorted by (a, b): the lists of b (for a) are sorted by construction, those of a (for b) too, but they meet
+    for (const region_edge& e : edges) {
+        neighbors[std::size_t(e.a)].push_back(e.b);
+        neighbors[std::size_t(e.b)].push_back(e.a);
+    }
+    for (auto& list : neighbors) std::sort(list.begin(), list.end());
+}
+
 }  // namespace
 
 region_map::region_map(mat32i labels, int count) : labels_(std::move(labels)), count_(count) {
@@ -55,6 +92,7 @@ region_map::region_map(mat32i labels, int count) : labels_(std::move(labels)), c
     for (const std::int32_t v : labels_)
         if (v < 0 || v >= count) throw std::invalid_argument("every label must be in [0, count)");
     stats_ = compute_stats(labels_, count_);
+    compute_adjacency(labels_, count_, edges_, neighbors_);
 }
 
 region_map region_map::copy() const {
@@ -62,7 +100,19 @@ region_map region_map::copy() const {
     m.labels_ = labels_.copy();
     m.count_ = count_;
     m.stats_ = stats_;
+    m.edges_ = edges_;
+    m.neighbors_ = neighbors_;
     return m;
+}
+
+const std::vector<int>& region_map::neighbors(int region) const& {
+    if (region < 0 || region >= count_) throw std::out_of_range("region must be in [0, count)");
+    return neighbors_[std::size_t(region)];
+}
+
+std::vector<int> region_map::neighbors(int region) && {
+    if (region < 0 || region >= count_) throw std::out_of_range("region must be in [0, count)");
+    return std::move(neighbors_[std::size_t(region)]);
 }
 
 namespace {

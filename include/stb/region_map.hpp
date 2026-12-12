@@ -25,6 +25,16 @@ namespace stb {
 
 class canvas;
 
+// Two regions that touch: a < b, and `length` is how long their common border is, as the number of pairs of side-by-side
+// pixels (one in each region) along it. See region_map::adjacency().
+struct region_edge {
+    int a = 0;
+    int b = 0;
+    int length = 0;
+    bool operator==(const region_edge& o) const noexcept { return a == o.a && b == o.b && length == o.length; }
+    bool operator!=(const region_edge& o) const noexcept { return !(*this == o); }
+};
+
 // The regions of an image: a label for every pixel, 0 .. count() - 1. It is what superpixel() gives, and you can make
 // one from any array of labels. A region is whatever carries a label: it need not be one piece. Move-only like the arrays
 // it holds; copy() says so.
@@ -68,6 +78,17 @@ public:
     // is all zeros. On a temporary map it gives a copy, not a reference that would dangle.
     const std::vector<component_stat>& stats() const& noexcept { return stats_; }
     std::vector<component_stat> stats() && { return std::move(stats_); }
+    // Which regions touch which. Two regions touch when a pixel of one has a pixel of the other at its right, or below it:
+    // the same sides that the borders are drawn on, so two regions that only meet at a corner do not touch. They are found
+    // once, when the map is made.
+    // The regions that touch `region`, from the lowest number up: none for a region with no pixels. Throws out_of_range
+    // unless 0 <= region < count(). On a temporary map it gives a copy, not a reference that would dangle.
+    const std::vector<int>& neighbors(int region) const&;
+    std::vector<int> neighbors(int region) &&;
+    // Every pair of regions that touch, once (a < b), by (a, b), with the length of their common border: a graph of the
+    // regions, for a merge or a labelling. Empty if no two regions touch.
+    const std::vector<region_edge>& adjacency() const& noexcept { return edges_; }
+    std::vector<region_edge> adjacency() && { return std::move(edges_); }
     // A gray image of the map's size: 255 on the pixels of `region` and 0 on the others. Throws out_of_range unless
     // 0 <= region < count().
     image8u mask(int region) const;
@@ -94,6 +115,8 @@ private:
     mat32i labels_;
     int count_ = 0;
     std::vector<component_stat> stats_;  // found when the map is made: count_ entries (none for an empty map)
+    std::vector<region_edge> edges_;     // the pairs that touch, by (a, b)
+    std::vector<std::vector<int>> neighbors_;  // count_ lists, from the edges
 };
 
 }  // namespace stb

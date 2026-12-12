@@ -452,6 +452,73 @@ the region of pixel (180, 110): 65, 522 pixels
 
 <Compare size={215} items={[{ src: 'img/examples/superpixels/pixel_region.png', label: 'the window under pixel (180, 110)' }]} />
 
+### Who touches it
+
+Two regions touch when a pixel of one has a pixel of the other at its right or below it, the same sides the borders are drawn on, so regions that only meet at a corner do not touch. `neighbors(r)` lists the regions that touch region `r`, from the lowest number up, and `regions()` styles all of them at once: here the neighbors of the window in blue and the window itself in red.
+
+<Only lang="python">
+
+```python
+touching = regions.neighbors(window)
+print(f"the region {window} touches {len(touching)} regions: [{', '.join(map(str, touching))}]")
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders(1, "white").regions(touching).fill((0, 120, 255, 140)).region(window).fill((255, 0, 0, 160))
+canvas.finish().write("out/pixel_neighbors.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+const std::vector<int>& touching = regions.neighbors(window);
+std::string touching_list;
+for (const int r : touching) touching_list += (touching_list.empty() ? "" : ", ") + std::to_string(r);
+stb::print("the region ", window, " touches ", touching.size(), " regions: [", touching_list, "]");
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders(1, "white").regions(touching).fill(stb::color(0, 120, 255, 140)).region(window).fill(stb::color(255, 0, 0, 160));
+    c.finish().write("out/pixel_neighbors.png");
+}
+```
+
+</Only>
+
+```text title="Output"
+the region 65 touches 7 regions: [46, 62, 64, 68, 74, 75, 77]
+```
+
+<Compare size={215} items={[{ src: 'img/examples/superpixels/pixel_neighbors.png', label: 'region 65 and the 7 regions that touch it' }]} />
+
+### The graph of the regions
+
+`adjacency` gives every pair of regions that touch, once, as `a`, `b` (with `a < b`) and `length`: how long their common border is, as the number of pairs of side-by-side pixels along it. That is the graph of the regions, what a step that merges regions, cuts a graph or labels the regions with their neighbors in mind starts from. Here it finds the pair that shares the longest border.
+
+<Only lang="python">
+
+```python
+edges = regions.adjacency
+longest = max(edges, key=lambda e: e.length)
+print(f"{len(edges)} pairs of regions touch, the longest border is between {longest.a} and {longest.b}: {longest.length} pixels")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+const std::vector<stb::region_edge>& edges = regions.adjacency();
+const auto longest = std::max_element(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.length < b.length; });
+stb::print(edges.size(), " pairs of regions touch, the longest border is between ", longest->a, " and ", longest->b, ": ", longest->length, " pixels");
+```
+
+</Only>
+
+```text title="Output"
+372 pairs of regions touch, the longest border is between 52 and 56: 73 pixels
+```
+
+<Only lang="python">`neighbors` and `adjacency` are found once, when the map is made. `adjacency` is a new list at every access, so keep it in a variable as above.</Only>
+<Only lang="cpp">`neighbors()` and `adjacency()` are found once, when the map is made, and are references to what is stored.</Only>
+
 ## Step 6. Change the method
 
 Everything above used the default method, SLICO. The method is one more argument of the cut, and the drawing code does not change. This loop makes the same picture with each of the four and prints how many regions each gave.
@@ -643,4 +710,5 @@ The map is not tied to superpixels: [Regions](regions.mdx) shows how to make one
   ['Fill the regions', '`.fill_mean()`, `.fill_colorize(palette)`, `.opacity(0.5)`', '`.fill_mean()`, `.fill_colorize(palette)`, `.opacity(0.5f)`'],
   ['One region on the canvas', '`.region(r).fill(color)`, `.fill_region(r, color)`', '`.region(r).fill(color)`, `.fill_region(r, color)`'],
   ['One region as data', '`regions.stats[r]`, `regions.mask(r)`, `regions.region_of(x, y)`', '`regions.stats()[r]`, `regions.mask(r)`, `regions.region_of(x, y)`'],
+  ['Who touches whom', '`regions.neighbors(r)`, `regions.adjacency`', '`regions.neighbors(r)`, `regions.adjacency()`'],
 ]} />

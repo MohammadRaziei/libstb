@@ -88,6 +88,18 @@ canvas = stb.Canvas(img)
 canvas.add_regions(regions).borders(1, "white").fill_region(window, (255, 0, 0, 160))
 canvas.finish().write("out/pixel_region.png")
 
+# Which regions touch it: neighbors() lists them, and regions() styles all of them at once.
+touching = regions.neighbors(window)
+print(f"the region {window} touches {len(touching)} regions: [{', '.join(map(str, touching))}]")
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders(1, "white").regions(touching).fill((0, 120, 255, 140)).region(window).fill((255, 0, 0, 160))
+canvas.finish().write("out/pixel_neighbors.png")
+
+# All the pairs that touch, with the length of their common border: the graph of the regions.
+edges = regions.adjacency
+longest = max(edges, key=lambda e: e.length)
+print(f"{len(edges)} pairs of regions touch, the longest border is between {longest.a} and {longest.b}: {longest.length} pixels")
+
 # Step 6. Another method: the same call with method=, and the same drawing for each.
 for method in ("slico", "slic", "snic", "sicle"):
     other = stb.superpixels(img, count=150, method=method)

@@ -674,6 +674,12 @@ nb::object stats_list(const std::vector<stb::component_stat>& stats) {
     return std::move(out);
 }
 nb::object stats_list(const stb::components& c) { return stats_list(c.stats); }
+// The pairs of regions that touch, as a list of RegionEdge.
+nb::object edges_list(const std::vector<stb::region_edge>& edges) {
+    nb::list out;
+    for (const stb::region_edge& e : edges) out.append(nb::cast(e));
+    return std::move(out);
+}
 
 // The sixteen functions that change their argument: one name for an Image, a uint8 array and a float32 array, and a method of Image.
 // Each lambda is written once (polybind::def_dispatch makes the overloads); it gives its argument back, so calls chain.
@@ -825,6 +831,18 @@ void bind_segmentation(nb::module_& m, nb::class_<stb::image>& image_cls) {
     STB_DEF_MORPH(top_hat, "src - morph_open(src): the small bright parts (never below 0).");
     STB_DEF_MORPH(black_hat, "morph_close(src) - src: the small dark parts (never below 0).");
 #undef STB_DEF_MORPH
+
+    // ---- two regions that touch
+    nb::class_<stb::region_edge>(m, "RegionEdge",
+                                 "Two regions that touch, as RegionMap.adjacency gives them: `a` < `b`, and `length`, the length of their common\n"
+                                 "border as the number of pairs of side-by-side pixels, one in each region. It unpacks like a tuple (a, b, length).")
+        .def_ro("a", &stb::region_edge::a)
+        .def_ro("b", &stb::region_edge::b)
+        .def_ro("length", &stb::region_edge::length)
+        .def("__len__", [](const stb::region_edge&) { return 3; })
+        .def("__iter__", [](const stb::region_edge& e) { return nb::iter(nb::make_tuple(e.a, e.b, e.length)); })
+        .def("__eq__", [](const stb::region_edge& x, const stb::region_edge& y) { return x == y; })
+        .def("__repr__", [](const stb::region_edge& e) { return stb::sformat("RegionEdge(a=%d, b=%d, length=%d)", e.a, e.b, e.length); });
 
     // ---- connected components
     nb::class_<stb::component_stat>(m, "ComponentStat",
@@ -1065,6 +1083,15 @@ void bind_filter(nb::module_& m) {
             "The size of every region and its bounding box and centroid, as a list of ComponentStat (the same as the stats of\n"
             "connected_components) with `area`, `x`, `y`, `width`, `height`, `cx` and `cy`. Item r is region r; a region with\n"
             "no pixel is all zeros. A new list at every access: keep it in a variable.")
+        .def(
+            "neighbors", [](const stb::region_map& map, int region) { return map.neighbors(region); }, "region"_a,
+            "The regions that touch `region`, from the lowest number up, as a list of ints (two regions touch when a pixel of one has a\n"
+            "pixel of the other at its right or below it: regions that only meet at a corner do not). An empty list for a region with no\n"
+            "pixel. IndexError unless 0 <= region < count.")
+        .def_prop_ro(
+            "adjacency", [](const stb::region_map& map) { return edges_list(map.adjacency()); },
+            "Every pair of regions that touch, once, as a list of RegionEdge (`a` < `b`, and the `length` of their common border in\n"
+            "pixels), by (a, b): the graph of the regions. A new list at every access: keep it in a variable.")
         .def(
             "mask",
             [](const stb::region_map& map, int region) -> stb::image {

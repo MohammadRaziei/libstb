@@ -65,6 +65,25 @@ out = c.finish()
 
 `borders(width, color)` sets the line (the width is 1 and the color the canvas color if left out; the same shape as `stroke(width, color)` of the shapes; `borders(color)`, with only a color, is `borders(1, color)`; in Python a number is never a color there, not even as a gray level, so that it cannot be taken for the width), `no_borders()` takes it away again, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
 
+### Who touches whom
+
+Two regions touch when a pixel of one has a pixel of the other at its right or below it (the sides the borders are drawn on, so a corner is not enough). `neighbors(r)` lists the regions that touch region `r`, from the lowest number up, and `adjacency` gives every pair that touches, once, as `a < b` and the `length` of their common border (the number of pairs of side-by-side pixels along it), by `(a, b)`. Both are found once, when the map is made. A region with no pixel touches nothing, and `neighbors(r)` throws `out_of_range` (`IndexError` in Python) unless `0 <= r < count`.
+
+```cpp
+for (int r : regions.neighbors(4)) std::cout << r << "\n";           // the regions that touch region 4
+for (const stb::region_edge& e : regions.adjacency())              // the graph: a, b and the length of their border
+    std::cout << e.a << " - " << e.b << ": " << e.length << "\n";
+c.add_regions(regions).regions(regions.neighbors(4)).fill("red");  // and drawn: a list of regions styled together
+```
+
+```python
+for r in regions.neighbors(4):                                     # the regions that touch region 4
+    print(r)
+for a, b, length in regions.adjacency:                             # the graph: a RegionEdge unpacks like a tuple
+    print(f"{a} - {b}: {length}")
+c.add_regions(regions).regions(regions.neighbors(4)).fill("red")   # and drawn: a list of regions styled together
+```
+
 ### One region on its own
 
 `region(r)` styles a single region of the item and `regions(list)` several with the same style: `fill(color)` paints them, `borders(width, color)` draws the lines around them (every edge that has one of them on a side, shared edges included). The style goes on with itself, and `region()` / `regions()` move it to other regions of the same item. `fill_region(r, color)` is the shorthand of `region(r).fill(color)` that gives the item back, so that it goes on with the item (`fill_mean().fill_region(4, color)`).
@@ -93,6 +112,7 @@ The drawing order of an item is: the fill of every region, the fills of single r
   ['Mean colors', '`regions.mean_colors(img)` (a float32 array or memoryview, one row per region)', '`regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
   ['Size, box, centroid', '`regions.stats` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
+  ['Who touches whom', '`regions.neighbors(r)` (a list), `regions.adjacency` (a list of `RegionEdge`)', '`regions.neighbors(r)`, `regions.adjacency()` (a `std::vector<region_edge>`)'],
   ['One region on a canvas', '`item.region(r).fill(color)`, `.borders(width, color)`, `item.regions([..])`, `item.fill_region(r, color)`', '`item.region(r).fill(color)`, `.borders(width, color)`, `item.regions({..})`, `item.fill_region(r, color)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
   ['Borders, mean colors, a color per region', '`canvas.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette=None)`', '`c.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette)`'],

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -116,6 +117,22 @@ int main() {
         c.add_regions(regions).borders(1, "white").fill_region(window, stb::color(255, 0, 0, 160));
         c.finish().write("out/pixel_region.png");
     }
+
+    // Which regions touch it: neighbors() lists them, and regions() styles all of them at once.
+    const std::vector<int>& touching = regions.neighbors(window);
+    std::string touching_list;
+    for (const int r : touching) touching_list += (touching_list.empty() ? "" : ", ") + std::to_string(r);
+    stb::print("the region ", window, " touches ", touching.size(), " regions: [", touching_list, "]");
+    {
+        stb::canvas c(img);
+        c.add_regions(regions).borders(1, "white").regions(touching).fill(stb::color(0, 120, 255, 140)).region(window).fill(stb::color(255, 0, 0, 160));
+        c.finish().write("out/pixel_neighbors.png");
+    }
+
+    // All the pairs that touch, with the length of their common border: the graph of the regions.
+    const std::vector<stb::region_edge>& edges = regions.adjacency();
+    const auto longest = std::max_element(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.length < b.length; });
+    stb::print(edges.size(), " pairs of regions touch, the longest border is between ", longest->a, " and ", longest->b, ": ", longest->length, " pixels");
 
     // Step 6. Another method: the same call with .method(), and the same drawing for each.
     const std::pair<const char*, stb::superpixel_method> methods[] = {{"slico", stb::superpixel_method::slico},

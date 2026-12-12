@@ -362,6 +362,41 @@ def test_opacity_and_the_blend_of_the_item_are_those_of_the_single_regions_too()
     assert np.abs(out[2] - [150, 50, 75]).max() <= 1 and out[0].tolist() == [100] * 3
 
 
+def test_neighbors_and_adjacency_tell_which_regions_touch():
+    regions = labelled([[0, 0, 1], [0, 2, 1], [2, 2, 1]])
+    assert regions.neighbors(0) == [1, 2] and regions.neighbors(1) == [0, 2] and regions.neighbors(2) == [0, 1]
+    edges = regions.adjacency
+    assert isinstance(edges, list) and all(isinstance(e, stb.RegionEdge) for e in edges)
+    assert [tuple(e) for e in edges] == [(0, 1, 1), (0, 2, 3), (1, 2, 2)]  # (a, b, length), by (a, b)
+    a, b, length = edges[1]  # it unpacks like a tuple
+    assert (a, b, length) == (0, 2, 3) and (edges[1].a, edges[1].b, edges[1].length) == (0, 2, 3) and len(edges[1]) == 3
+    assert edges[0] == regions.adjacency[0] and edges[0] != edges[1] and "length=1" in repr(edges[0])
+    assert sum(e.length for e in edges) == 6  # the pairs of side-by-side pixels in two regions
+    # a corner is not a side: 1 and 2 are on the diagonal
+    corner = labelled([[0, 1], [2, 0]])
+    assert corner.neighbors(1) == [0] and corner.neighbors(2) == [0] and [tuple(e) for e in corner.adjacency] == [(0, 1, 2), (0, 2, 2)]
+    # a region with no pixel touches nothing, and one region alone has no pair
+    assert labelled([[0, 2]], count=4).neighbors(1) == [] and labelled([[0, 2]], count=4).neighbors(0) == [2]
+    assert labelled([[0, 0], [0, 0]]).adjacency == [] and labelled([[0, 0], [0, 0]]).neighbors(0) == []
+    for bad in (-1, 3):
+        with pytest.raises(IndexError):
+            regions.neighbors(bad)
+    # the superpixels of a picture: every pair is a < b, the lists agree with the edges, and a region touches at least one other
+    sp = noise(40, 30).superpixels(count=12)
+    pairs = {(e.a, e.b) for e in sp.adjacency}
+    assert all(e.a < e.b and e.length > 0 for e in sp.adjacency) and pairs == {(a, b) for a in range(sp.count) for b in sp.neighbors(a) if a < b}
+    assert all(sp.neighbors(r) == sorted(sp.neighbors(r)) and sp.neighbors(r) for r in range(sp.count))
+
+
+def test_the_neighbors_of_a_region_can_be_drawn_with_regions():
+    pic, regions = stripes()
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    item.regions(regions.neighbors(1)).fill("red")  # the neighbors of the middle stripe, a list of ints
+    item.fill_region(1, "blue")
+    assert strip(c.finish().numpy()) == [RED, RED, BLUE, BLUE, RED, RED]
+
+
 def test_a_canvas_fills_regions_with_the_mean_colour_or_a_palette():
     pic, regions = halves()
     c = stb.Canvas(pic)
