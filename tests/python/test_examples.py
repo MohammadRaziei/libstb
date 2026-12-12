@@ -7,6 +7,8 @@ the `Inputs:` line of its README, so what a reader copies is what is tested. For
 
 - the Python example runs, and the pictures it writes to out/ are images libstb can open;
 - every picture its page shows (img/examples/<topic>/<name>) is one of them (the site makes those pictures from this very run, in CI);
+- the tutorial pages (PAGE_OF below) say what the example does: every line of code on the page is a line of the example, every printed output
+  is a piece of what the example prints, and the numbers of their tables are the ones it prints;
 - the C++ example, built with the CMake recipe of docs/site/docs/install.mdx, prints the same text and writes the same bytes. A topic whose README says
   `Python only:` (NumPy, Pillow, DLPack) has no C++ twin.
 
@@ -130,3 +132,60 @@ def test_cpp_example_does_what_python_does(topic, tmp_path):
     for name in pictures(py_out):
         assert (cpp_out / name).read_bytes() == (py_out / name).read_bytes(), f"{name}: C++ and Python write different bytes"
     assert cpp_text == py_text, "C++ and Python print different text"
+
+
+# The pages that are a tutorial on an example: page stem -> topic. Their code blocks are cut out of the example, so they must not drift from it.
+PAGE_OF = {"superpixels": "superpixels"}
+COMMENT = {"python": re.compile(r"\s+#\s.*$"), "cpp": re.compile(r"\s+//\s.*$")}
+FULL_COMMENT = {"python": "#", "cpp": "//"}
+
+
+def blocks(page):
+    """[(language, title, lines)] of the fenced code blocks of a page."""
+    found, lang, title, lines = [], None, None, []
+    for line in (SITE / "docs" / "processing" / f"{page}.mdx").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^```(\w*)\s*(?:title=\"([^\"]*)\")?\s*$", line)
+        if m and lang is None:
+            lang, title, lines = m.group(1), m.group(2), []
+        elif line.strip() == "```" and lang is not None:
+            found.append((lang, title, lines))
+            lang = None
+        elif lang is not None:
+            lines.append(line)
+    return found
+
+
+def code_lines(text, lang):
+    """The lines of code of a piece of an example, without indentation, blank lines and comments."""
+    out = set()
+    for line in text.splitlines():
+        line = COMMENT[lang].sub("", line).strip()
+        if line and not line.startswith(FULL_COMMENT[lang]):
+            out.add(line)
+    return out
+
+
+@pytest.mark.parametrize("page", sorted(PAGE_OF))
+def test_the_tutorial_page_says_what_the_example_does(page, tmp_path):
+    topic = PAGE_OF[page]
+    need(topic)
+    _, printed = prepare.run_python(topic, tmp_path, env=ENV)
+    printed_lines = set(printed.splitlines())
+    examples = {lang: (REPO / "examples" / topic / lang / f"main.{ext}").read_text(encoding="utf-8") for lang, ext in (("python", "py"), ("cpp", "cpp"))}
+    seen = {"python": 0, "cpp": 0, "output": 0}
+    for lang, title, lines in blocks(page):
+        if lang in examples:
+            seen[lang] += 1
+            wanted = code_lines("\n".join(lines), lang)
+            missing = wanted - code_lines(examples[lang], lang)
+            assert not missing, f"{page}: the {lang} block {lines[0].strip()!r} has lines that examples/{topic}/{lang} does not have: {sorted(missing)}"
+        elif lang == "text" and title == "Output":
+            seen["output"] += 1
+            missing = {line for line in lines if line.strip()} - printed_lines
+            assert not missing, f"{page}: an Output block has lines the example does not print: {sorted(missing)}"
+    assert all(seen.values()), f"{page}: expected code in both languages and Output blocks, found {seen}"
+    # the tables: a row of the comparison table gives the number of regions the example prints for that method
+    rows = re.findall(r'\["`(\w+)`", "![^"]*", "![^"]*", "(\d+)"', (SITE / "docs" / "processing" / f"{page}.mdx").read_text(encoding="utf-8"))
+    assert rows, f"{page}: the comparison table was not found"
+    for name, count in rows:
+        assert f"{name}: {count} regions" in printed_lines, f"{page}: the table says {name} gives {count} regions, the example prints {sorted(l for l in printed_lines if l.startswith(name + ':'))}"

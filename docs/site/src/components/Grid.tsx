@@ -1,11 +1,19 @@
 import React from 'react';
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import styles from './Grid.module.css';
 
-// A table with a header row and any number of columns: the cells may hold `inline code`, written with backticks. The look is the one of
-// the "API at a glance" table (Differ), without the language tabs.
+// A picture in a cell, written ![what it shows](img/examples/topic/name.png): the path is under static/, as for Compare.
+function CellPicture({alt, src}: {alt: string; src: string}): React.ReactElement {
+  return <img className={styles.picture} src={useBaseUrl(src)} alt={alt} loading="lazy" />;
+}
+
+// A table with a header row and any number of columns: the cells may hold `inline code`, written with backticks, [links] and pictures.
+// The look is the one of the "API at a glance" table (Differ), without the language tabs.
 function cell(text: string): React.ReactNode {
-  // `code` and [text](link) are the only marks a cell may hold.
-  return text.split(/(`[^`]*`|\[[^\]]*\]\([^)]*\))/).map((part, i) => {
+  // `code`, ![picture](path) and [text](link) are the only marks a cell may hold.
+  return text.split(/(`[^`]*`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\))/).map((part, i) => {
+    const picture = /^!\[([^\]]*)\]\(([^)]*)\)$/.exec(part);
+    if (picture) return <CellPicture key={i} alt={picture[1]} src={picture[2]} />;
     if (part.startsWith('`')) {
       // Words of a code piece stay whole; the piece may break between its words.
       const words = part.slice(1, -1).split(' ');

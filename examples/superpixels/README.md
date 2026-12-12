@@ -1,6 +1,6 @@
 # superpixels
 
-Cuts a photograph into about 150 compact regions of similar color, draws their borders (thin or thick), their mean colors and a color for each region, and reads the size and the box of the largest one.
+A tutorial program: it cuts a photograph into about 150 compact regions of similar color and then walks through everything you can do with them, in the order of the page. It draws the borders (the default, another color, another width), fills the regions (mean color, a color for each, your own palette, see-through), looks at one region (its size and box, a highlight, the region under a pixel), and changes the method, the compactness and the count, with a picture for each.
 
 Page: https://mohammadraziei.github.io/libstb/docs/processing/superpixels
 
@@ -16,4 +16,4 @@ python python/main.py
 # C++: build cpp/main.cpp with the CMake recipe of the install page, then run the program in the same folder
 ```
 
-The results are written to `out/`.
+The pictures (about thirty) are written to `out/` and the program prints one line for each number the page quotes. The page shows the code of the steps from these two files, and a test checks that every line of code and every printed line of the page is really in them.

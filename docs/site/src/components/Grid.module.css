@@ -86,3 +86,17 @@
     padding: 0.5rem 0.6rem;
   }
 }
+
+/* A picture in a cell: the same width in every row, so that the rows can be compared by eye. */
+.picture {
+  display: block;
+  width: 170px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/* A cell with a picture does not squeeze it. */
+.table td:has(.picture) {
+  min-width: 170px;
+}

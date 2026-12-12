@@ -4,37 +4,643 @@ title: Superpixels
 ---
 
 import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
+import Grid from '@site/src/components/Grid';
 
-A superpixel is a small compact region of a picture whose pixels look alike. A picture of a quarter of a million pixels becomes a few hundred regions that follow the edges of the objects, which is a much smaller thing to feed to a segmentation, a labelling tool or a classifier. libstb cuts a picture in about `count` such regions.
+A superpixel is a small compact region of a picture whose pixels look alike. A picture of a quarter of a million pixels becomes a few hundred regions that follow the edges of the objects, which is a much smaller thing to feed to a segmentation, a labelling tool or a classifier. libstb cuts a picture in about `count` such regions, draws them in the way you choose, and tells you what each one is made of.
 
-<Lang name="superpixels" />
+This page is a tutorial. It starts from a photograph and goes step by step: cut it, draw the borders, change their color and width, fill the regions, look at one region, and change the method. Every step shows the code, what the program prints and the picture it writes. At the end the same program is shown whole, and a table compares what the four methods make of the same picture.
 
-<Compare size={220} items={[
-  { src: 'img/examples/superpixels/borders.png', label: 'borders (SLICO)' },
-  { src: 'img/examples/superpixels/thick_borders.png', label: 'borders, 3 pixels wide' },
-  { src: 'img/examples/superpixels/mean_color.png', label: 'mean color of each region' },
+<Compare size={200} items={[
+  { src: 'img/examples/superpixels/input.png', label: 'the picture' },
+  { src: 'img/examples/superpixels/borders.png', label: 'its regions: borders' },
+  { src: 'img/examples/superpixels/mean_color.png', label: 'every region in its mean color' },
   { src: 'img/examples/superpixels/colorized.png', label: 'a color for each region' },
-  { src: 'img/examples/superpixels/squarer.png', label: 'SLIC, compactness 30' },
 ]} />
 
-## The methods
+## Before you start
+
+Install libstb for your language (see [Install](../install.mdx)). The tutorial reads `sharif.jpg`, which is in `data/images/` of the repository; any photograph works, and the numbers you see will then be a little different from the ones printed here. All the pictures on this page are written by [the whole program](#the-whole-program), so you can run it and get them yourself.
+
+## Step 1. Open the picture
+
+The regions are found on a picture of any size. The time grows with the number of pixels, so the tutorial shrinks the photograph to fit in a 256 by 256 box with `thumbnail`: it keeps the proportions, and it never makes a picture larger.
+
+<Only lang="python">
+
+```python
+import os
+
+import libstb as stb
+
+os.makedirs("out", exist_ok=True)
+img = stb.Image.open("sharif.jpg").thumbnail(256, 256)
+print(f"picture: {img.width} x {img.height}")
+img.write("out/input.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+#include "stb.h"
+
+stb::path("out").mkdirs();
+const stb::image img = stb::image::open("sharif.jpg").thumbnail(256, 256);
+stb::print("picture: ", img.width(), " x ", img.height());
+img.write("out/input.png");
+```
+
+</Only>
+
+```text title="Output"
+picture: 215 x 256
+```
+
+<Compare size={215} items={[{ src: 'img/examples/superpixels/input.png', label: 'out/input.png' }]} />
+
+## Step 2. Cut it into regions
+
+One call cuts the picture. `count` is the number of regions you want, and what you get is about that many: the method may join two small ones or split a large one.
+
+<Only lang="python">
+
+```python
+regions = stb.superpixels(img, count=150)
+print(f"regions: {regions.count}")
+print(f"the region of the top-left pixel: {regions.region_of(0, 0)}")
+print(f"the labels: {regions.labels.shape}")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+const stb::region_map regions = stb::superpixel(img, 150).run();
+stb::print("regions: ", regions.count());
+stb::print("the region of the top-left pixel: ", regions.region_of(0, 0));
+stb::print("the labels: (", regions.labels().height(), ", ", regions.labels().width(), ")");
+```
+
+</Only>
+
+```text title="Output"
+regions: 139
+the region of the top-left pixel: 0
+the labels: (256, 215)
+```
+
+The answer is a `RegionMap` (`stb::region_map` in C++): the number of the region that every pixel is in, from `0` to `count - 1`. `regions.count` is how many there are, `region_of(x, y)` is the region of one pixel and `labels` is all of them, a table of the size of the picture (height first). Here 150 were asked for and 139 came out, which is what "about" means. The method is the default one, SLICO; [step 6](#step-6-change-the-method) changes it.
+
+<Only lang="python">`labels` is a NumPy array if NumPy is installed and a read-only `memoryview` if not, so `labels[y, x]` and `.shape` work in both cases, and `np.asarray(regions.labels)` takes either without a copy.</Only>
+<Only lang="cpp">`labels()` is a `stb::mat32i`, and `regions.labels()(x, y)` is the same number as `regions.region_of(x, y)`.</Only>
+
+A region map is data and not a picture. To see it, it is drawn on a canvas, and that is what the next steps do.
+
+## Step 3. Draw the borders
+
+A `Canvas` is a copy of a picture on which things are drawn: texts, shapes, images, and the regions of a map. `add_regions(regions)` adds the regions as an item and gives it back, and the methods of that item say what to draw. `finish()` gives the picture and the canvas is done: for another picture, make another canvas. A new item draws nothing until you ask for something, so the first thing to ask for is the borders.
+
+### The default
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders()
+canvas.finish().write("out/borders_default.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders();
+    c.finish().write("out/borders_default.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[{ src: 'img/examples/superpixels/borders_default.png', label: 'borders(): one pixel, black' }]} />
+
+A border is a line between two regions. With no argument it is one pixel wide and in the color of the canvas, which is black until you change it. The edge of the picture is not a border, since there is no region on the other side of it.
+
+### Change the color
+
+The color is the second argument, or the only one. It is read as everywhere in libstb: a CSS name such as `"red"`, `"skyblue"` or `"white"`, a hex string `"#rrggbb"` (or `"#rrggbbaa"`), or <Only lang="python">a tuple `(r, g, b)` or `(r, g, b, a)` of numbers from 0 to 255</Only><Only lang="cpp">a `stb::color(r, g, b)` or `stb::color(r, g, b, a)` of numbers from 0 to 255</Only>. The fourth number is the alpha: 255 hides what is under the line, 0 shows it all, and 128 is half way.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders("red")
+canvas.finish().write("out/borders.png")
+
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders("#00ffa0")
+canvas.finish().write("out/borders_hex.png")
+
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders((255, 255, 0, 128))
+canvas.finish().write("out/borders_translucent.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders("red");
+    c.finish().write("out/borders.png");
+}
+
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders("#00ffa0");
+    c.finish().write("out/borders_hex.png");
+}
+
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders(stb::color(255, 255, 0, 128));
+    c.finish().write("out/borders_translucent.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[
+  { src: 'img/examples/superpixels/borders.png', label: '"red"' },
+  { src: 'img/examples/superpixels/borders_hex.png', label: '"#00ffa0"' },
+  { src: 'img/examples/superpixels/borders_translucent.png', label: 'yellow, alpha 128' },
+]} />
+
+To draw everything that follows in another color, set it once on the canvas, `canvas.set_color("white")`, and `borders()` takes it.
+
+### Change the width
+
+The width is the first argument, in pixels, and it is a whole number from 1. The line is centred on the edge between two regions, and a wide line has round ends.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders(3, "#00ffa0")
+canvas.finish().write("out/thick_borders.png")
+
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders(6, "white")
+canvas.finish().write("out/borders_width_6.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders(3, "#00ffa0");
+    c.finish().write("out/thick_borders.png");
+}
+
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders(6, "white");
+    c.finish().write("out/borders_width_6.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[
+  { src: 'img/examples/superpixels/borders.png', label: 'width 1 (the default)' },
+  { src: 'img/examples/superpixels/thick_borders.png', label: 'width 3' },
+  { src: 'img/examples/superpixels/borders_width_6.png', label: 'width 6' },
+]} />
+
+### All the ways to call it
+
+Both arguments are optional, and the width always comes first, like the width of `stroke` on the shapes of a canvas. A call with only a color is the shorthand of a call with the width 1.
+
+<Differ rows={[
+  ['Everything by default', '`borders()`', '`borders()`'],
+  ['Only a color', '`borders("red")`', '`borders("red")`'],
+  ['Only a width', '`borders(3)`', '`borders(3)`'],
+  ['A width and a color', '`borders(3, "red")`', '`borders(3, "red")`'],
+  ['A color in numbers', '`borders(1, (255, 0, 0, 128))`', '`borders(1, stb::color(255, 0, 0, 128))`'],
+  ['By name', '`borders(width=3, color="red")`', '`borders(3, "red")`'],
+  ['No borders again', '`no_borders()`', '`no_borders()`'],
+]} />
+
+<Only lang="python">In Python a number is never taken for a color in `borders`, so that `borders(77)` can only be a width of 77 pixels, and `borders(1, 77)` is a `TypeError` and not a gray line.</Only>
+
+## Step 4. Fill the regions
+
+The same item can also paint the regions. The fill is drawn first and the borders on top, whatever the order of the calls.
+
+### The mean color
+
+`fill_mean()` paints every region in the mean color of the picture below it. A picture of 215 by 256 pixels becomes 139 flat colors, and it is still easy to see what it is: that is why superpixels are a good first step before anything that has to look at every pixel.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_mean()
+canvas.finish().write("out/mean_color.png")
+
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_mean().borders(1, "white")
+canvas.finish().write("out/mean_color_borders.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_mean();
+    c.finish().write("out/mean_color.png");
+}
+
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_mean().borders(1, "white");
+    c.finish().write("out/mean_color_borders.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[
+  { src: 'img/examples/superpixels/mean_color.png', label: 'fill_mean()' },
+  { src: 'img/examples/superpixels/mean_color_borders.png', label: 'fill_mean().borders(1, "white")' },
+]} />
+
+### A color for every region
+
+`fill_colorize()` gives every region a color of its own, whatever the picture is. It is for looking at the map itself: you see where the regions are, how large and how regular. The colors go round the hue circle by the golden angle, so that two regions with close numbers do not look alike, and the same map always gives the same picture. With your own palette, region `r` gets `palette[r % len(palette)]`.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_colorize()
+canvas.finish().write("out/colorized.png")
+
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_colorize(["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"])
+canvas.finish().write("out/palette.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_colorize();
+    c.finish().write("out/colorized.png");
+}
+
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_colorize(std::vector<stb::color>{"#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"});
+    c.finish().write("out/palette.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[
+  { src: 'img/examples/superpixels/colorized.png', label: 'fill_colorize()' },
+  { src: 'img/examples/superpixels/palette.png', label: 'fill_colorize(palette of 5)' },
+]} />
+
+### See-through
+
+`opacity()` is a setting of the whole item, from 0 to 1. At 0.45 the colors are laid over the picture and both can be seen: a quick way to check that the regions follow the objects.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_colorize().opacity(0.45)
+canvas.finish().write("out/colorized_overlay.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_colorize().opacity(0.45f);
+    c.finish().write("out/colorized_overlay.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[{ src: 'img/examples/superpixels/colorized_overlay.png', label: 'fill_colorize().opacity(0.45)' }]} />
+
+## Step 5. Look at one region
+
+### What it is made of
+
+`stats` has one entry for every region: its area in pixels, its bounding box (`x`, `y`, `width`, `height`) and its centroid (`cx`, `cy`). Entry `r` is region `r`. Here it finds the largest region, and `mask(region)` is a gray picture that is 255 inside one region and 0 outside.
+
+<Only lang="python">
+
+```python
+stats = regions.stats
+largest = max(range(len(stats)), key=lambda r: stats[r].area)
+big = stats[largest]
+print(f"the largest region is {largest}: {big.area} pixels, box {big.x},{big.y} {big.width}x{big.height}")
+regions.mask(largest).write("out/largest.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+const std::vector<stb::component_stat>& stats = regions.stats();
+const auto biggest = std::max_element(stats.begin(), stats.end(), [](const auto& a, const auto& b) { return a.area < b.area; });
+const int largest = int(biggest - stats.begin());
+stb::print("the largest region is ", largest, ": ", biggest->area, " pixels, box ", biggest->x, ",", biggest->y, " ", biggest->width, "x", biggest->height);
+regions.mask(largest).write("out/largest.png");
+```
+
+</Only>
+
+```text title="Output"
+the largest region is 32: 859 pixels, box 95,47 32x36
+```
+
+<Only lang="python">`stats` is a new list at every access, so keep it in a variable as above.</Only>
+<Only lang="cpp">`stats()` is found once, when the map is made, and is a reference to it.</Only>
+
+### Show it on the picture
+
+`region(r)` styles one region on its own, and `regions([r, s, ...])` several with the same style (both are methods of the item). `fill(color)` paints them and `borders(width, color)` draws the lines around them, every edge that has one of them on a side. They are drawn after the fill and the borders of the whole item, so they stand out.
+
+<Only lang="python">
+
+```python
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).fill_mean().region(largest).fill((255, 0, 0, 160)).borders(2, "white")
+canvas.finish().write("out/largest_highlight.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+{
+    stb::canvas c(img);
+    c.add_regions(regions).fill_mean().region(largest).fill(stb::color(255, 0, 0, 160)).borders(2, "white");
+    c.finish().write("out/largest_highlight.png");
+}
+```
+
+</Only>
+
+<Compare size={215} items={[
+  { src: 'img/examples/superpixels/largest.png', label: 'mask(largest)' },
+  { src: 'img/examples/superpixels/largest_highlight.png', label: 'region(largest).fill(...).borders(...)' },
+]} />
+
+### The region under a pixel
+
+`region_of(x, y)` is the way from a pixel, a click for example, to a region, and from there to everything above. `fill_region(r, color)` is the shorthand of `region(r).fill(color)` that gives the item back, so the call goes on with the item and not with the style: here the borders of the whole map are asked for first, and the region is filled after.
+
+<Only lang="python">
+
+```python
+window = regions.region_of(180, 110)
+print(f"the region of pixel (180, 110): {window}, {stats[window].area} pixels")
+canvas = stb.Canvas(img)
+canvas.add_regions(regions).borders(1, "white").fill_region(window, (255, 0, 0, 160))
+canvas.finish().write("out/pixel_region.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+const int window = regions.region_of(180, 110);
+stb::print("the region of pixel (180, 110): ", window, ", ", stats[std::size_t(window)].area, " pixels");
+{
+    stb::canvas c(img);
+    c.add_regions(regions).borders(1, "white").fill_region(window, stb::color(255, 0, 0, 160));
+    c.finish().write("out/pixel_region.png");
+}
+```
+
+</Only>
+
+```text title="Output"
+the region of pixel (180, 110): 65, 522 pixels
+```
+
+<Compare size={215} items={[{ src: 'img/examples/superpixels/pixel_region.png', label: 'the window under pixel (180, 110)' }]} />
+
+## Step 6. Change the method
+
+Everything above used the default method, SLICO. The method is one more argument of the cut, and the drawing code does not change. This loop makes the same picture with each of the four and prints how many regions each gave.
 
 - **slico**, the default, is SLIC where every region adapts its own compactness, so there is nothing to tune.
 - **slic** is k-means on color and position, with one compactness for every region.
 - **snic** is one pass over the picture, with no iterations.
 - **sicle** starts from many more seeds than regions and drops the least relevant ones, run after run. It follows edges closely and gives exactly `count` regions.
 
-`compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. It is not used by `sicle`. The number of regions that comes out is about `count`, and exactly `count` for `sicle`.
+<Only lang="python">
 
-## The result
+```python
+for method in ("slico", "slic", "snic", "sicle"):
+    other = stb.superpixels(img, count=150, method=method)
+    print(f"{method}: {other.count} regions")
+    canvas = stb.Canvas(img)
+    canvas.add_regions(other).borders("red")
+    canvas.finish().write(f"out/{method}.png")
+    canvas = stb.Canvas(img)
+    canvas.add_regions(other).fill_mean()
+    canvas.finish().write(f"out/{method}_mean.png")
+```
 
-The result is a `RegionMap` (`stb::region_map` in C++): the region every pixel is in. It has mean colors, statistics and a canvas item of its own (borders, the mean color or a color for every region), and it is not tied to superpixels: see [Regions](regions).
+</Only>
+<Only lang="cpp">
+
+```cpp
+const std::pair<const char*, stb::superpixel_method> methods[] = {{"slico", stb::superpixel_method::slico},
+                                                                  {"slic", stb::superpixel_method::slic},
+                                                                  {"snic", stb::superpixel_method::snic},
+                                                                  {"sicle", stb::superpixel_method::sicle}};
+for (const auto& [name, method] : methods) {
+    const stb::region_map other = stb::superpixel(img, 150).method(method).run();
+    stb::print(name, ": ", other.count(), " regions");
+    stb::canvas lines(img);
+    lines.add_regions(other).borders("red");
+    lines.finish().write(stb::str_cat("out/", name, ".png"));
+    stb::canvas mosaic(img);
+    mosaic.add_regions(other).fill_mean();
+    mosaic.finish().write(stb::str_cat("out/", name, "_mean.png"));
+}
+```
+
+</Only>
+
+```text title="Output"
+slico: 139 regions
+slic: 163 regions
+snic: 143 regions
+sicle: 150 regions
+```
+
+<Compare size={200} items={[
+  { src: 'img/examples/superpixels/slico.png', label: 'slico' },
+  { src: 'img/examples/superpixels/slic.png', label: 'slic' },
+  { src: 'img/examples/superpixels/snic.png', label: 'snic' },
+  { src: 'img/examples/superpixels/sicle.png', label: 'sicle' },
+]} />
+
+The numbers differ because the methods count in different ways, and only `sicle` gives exactly the 150 asked for. The pictures differ more: SLIC and SNIC make regions of a regular size, even in the empty sky, and `sicle` makes a few large regions for the sky and many small ones where the picture has details.
+
+### How square the regions are: `compactness`
+
+`compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. `slico`, `slic` and `snic` use it, and `sicle` does not. Here it is changed with SLIC.
+
+<Only lang="python">
+
+```python
+for compactness in (1, 10, 30):
+    squarer = stb.superpixels(img, count=150, method="slic", compactness=compactness)
+    print(f"slic with compactness {compactness}: {squarer.count} regions")
+    canvas = stb.Canvas(img)
+    canvas.add_regions(squarer).borders("red")
+    canvas.finish().write(f"out/slic_compactness_{compactness}.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+for (const int compactness : {1, 10, 30}) {
+    const stb::region_map squarer = stb::superpixel(img, 150).method(stb::superpixel_method::slic).compactness(float(compactness)).run();
+    stb::print("slic with compactness ", compactness, ": ", squarer.count(), " regions");
+    stb::canvas c(img);
+    c.add_regions(squarer).borders("red");
+    c.finish().write(stb::str_cat("out/slic_compactness_", compactness, ".png"));
+}
+```
+
+</Only>
+
+```text title="Output"
+slic with compactness 1: 179 regions
+slic with compactness 10: 163 regions
+slic with compactness 30: 143 regions
+```
+
+<Compare size={200} items={[
+  { src: 'img/examples/superpixels/slic_compactness_1.png', label: 'compactness 1' },
+  { src: 'img/examples/superpixels/slic_compactness_10.png', label: 'compactness 10' },
+  { src: 'img/examples/superpixels/slic_compactness_30.png', label: 'compactness 30' },
+]} />
+
+At 1 the regions follow the clouds and the leaves and have ragged shapes; at 30 they are almost a grid. Here the number of regions also goes down as the regions get squarer.
+
+### How many regions: `count`
+
+<Only lang="python">
+
+```python
+for count in (50, 150, 400):
+    fewer = stb.superpixels(img, count=count)
+    print(f"count {count}: {fewer.count} regions")
+    canvas = stb.Canvas(img)
+    canvas.add_regions(fewer).borders("red")
+    canvas.finish().write(f"out/count_{count}.png")
+```
+
+</Only>
+<Only lang="cpp">
+
+```cpp
+for (const int count : {50, 150, 400}) {
+    const stb::region_map fewer = stb::superpixel(img, count).run();
+    stb::print("count ", count, ": ", fewer.count(), " regions");
+    stb::canvas c(img);
+    c.add_regions(fewer).borders("red");
+    c.finish().write(stb::str_cat("out/count_", count, ".png"));
+}
+```
+
+</Only>
+
+```text title="Output"
+count 50: 45 regions
+count 150: 139 regions
+count 400: 373 regions
+```
+
+<Compare size={200} items={[
+  { src: 'img/examples/superpixels/count_50.png', label: 'count 50' },
+  { src: 'img/examples/superpixels/count_150.png', label: 'count 150' },
+  { src: 'img/examples/superpixels/count_400.png', label: 'count 400' },
+]} />
+
+A small `count` gives a few large regions that are easy to look at and may cross an edge; a large one follows the edges better and leaves more regions to handle. A few hundred is the usual range.
+
+## The whole program
+
+This is the program of the steps above, as one file. Its output is the lines you saw in the steps, in order.
+
+<Lang name="superpixels" />
+
+## Comparing the methods
+
+The same picture, 150 regions asked for, the default compactness. The first picture of each row shows the borders, the second the mean color of every region, which is what a program that only looks at the regions would see.
+
+<Grid
+  head={["Method", "Borders", "Mean colors", "Regions", "What it does, and when to choose it"]}
+  rows={[
+  ["`slico`", "![slico borders](img/examples/superpixels/slico.png)", "![slico mean colors](img/examples/superpixels/slico_mean.png)", "139", "SLIC where each region adapts its own compactness: nothing to tune, and a good result on most pictures. The default, and the one to try first."],
+  ["`slic`", "![slic borders](img/examples/superpixels/slic.png)", "![slic mean colors](img/examples/superpixels/slic_mean.png)", "163", "K-means on color and position with one compactness for all. Choose it when you want to set the shape: a higher compactness gives squarer regions."],
+  ["`snic`", "![snic borders](img/examples/superpixels/snic.png)", "![snic mean colors](img/examples/superpixels/snic_mean.png)", "143", "One pass over the picture, with no iterations, and regular regions like SLIC. Choose it when you want the lightest of the four to run."],
+  ["`sicle`", "![sicle borders](img/examples/superpixels/sicle.png)", "![sicle mean colors](img/examples/superpixels/sicle_mean.png)", "150", "Starts from many seeds and drops the least relevant ones. Follows the edges closely, with large regions where nothing happens, and gives exactly `count` regions. Choose it when the borders must lie on the edges."],
+  ]}
+/>
+
+The three settings, and what each does to the result:
+
+<Grid
+  head={["Setting", "What it changes", "Used by", "Seen above"]}
+  rows={[
+  ["`count`", "how many regions you ask for; you get about that many", "all four methods", "50, 150 and 400 asked for: 45, 139 and 373 came out"],
+  ["`compactness`", "how square the regions are (1 to 40, 10 is usual)", "`slico`, `slic` and `snic`; not `sicle`", "1, 10 and 30 with `slic`: 179, 163 and 143 regions"],
+  ["`method`", "how the regions are found", "the choice itself", "`slico`, `slic`, `snic` and `sicle`: 139, 163, 143 and 150 regions"],
+  ]}
+/>
+
+## Where next
+
+The map is not tied to superpixels: [Regions](regions.mdx) shows how to make one from connected components or from your own labels, and everything on it. The canvas it is drawn on can also hold texts, shapes and other images, see [Canvas basics](../canvas/canvas-basics.mdx).
 
 ## API at a glance
 
 <Differ rows={[
   ['Cut a picture', '`stb.superpixels(img, count=, compactness=, method=)`', '`stb::superpixel(img, count).method(...).compactness(...).run()`'],
   ['The methods', '`"slico"`, `"slic"`, `"snic"`, `"sicle"`', '`stb::superpixel_method::slico`, `slic`, `snic`, `sicle`'],
+  ['Draw the borders', '`canvas.add_regions(regions).borders(width, color)`', '`c.add_regions(regions).borders(width, color)`'],
+  ['Fill the regions', '`.fill_mean()`, `.fill_colorize(palette)`, `.opacity(0.5)`', '`.fill_mean()`, `.fill_colorize(palette)`, `.opacity(0.5f)`'],
+  ['One region on the canvas', '`.region(r).fill(color)`, `.fill_region(r, color)`', '`.region(r).fill(color)`, `.fill_region(r, color)`'],
+  ['One region as data', '`regions.stats[r]`, `regions.mask(r)`, `regions.region_of(x, y)`', '`regions.stats()[r]`, `regions.mask(r)`, `regions.region_of(x, y)`'],
 ]} />
