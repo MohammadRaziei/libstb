@@ -38,6 +38,11 @@ int main() {
     stb::print("the largest region is ", id, ": ", largest->area, " pixels, box ", largest->x, ",", largest->y, " ", largest->width, "x", largest->height);
     regions.mask(id).write("out/largest.png");
 
+    // One region on its own, on the canvas: the largest one in a translucent red, with a border of its own, over the mean colors of all.
+    stb::canvas highlight(img);
+    highlight.add_regions(regions).fill_mean().region(id).fill(stb::color(255, 0, 0, 160)).borders(2, "white");
+    highlight.finish().write("out/largest_highlight.png");
+
     // A different method and a squarer shape: SLIC with a higher compactness.
     const stb::region_map squarer = stb::superpixel(img, 150).method(stb::superpixel_method::slic).compactness(30.f).run();
     stb::canvas canvas(img);

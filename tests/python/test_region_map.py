@@ -117,15 +117,15 @@ def test_the_alpha_of_the_border_color_blends_it_into_the_picture():
 
 def test_stats_gives_size_box_and_centroid_as_the_stats_of_connected_components_do():
     sp = labelled([[0, 0, 1], [0, 2, 1]], count=4)
-    st = sp.stats()  # one ComponentStat per region: area, x, y, width, height, cx, cy
+    st = sp.stats  # one ComponentStat per region: area, x, y, width, height, cx, cy
     assert len(st) == 4 and all(isinstance(r, stb.ComponentStat) for r in st)
     assert (st[0].area, st[0].x, st[0].y, st[0].width, st[0].height) == (3, 0, 0, 2, 2) and (st[0].cx, st[0].cy) == pytest.approx((1 / 3, 1 / 3))
     assert tuple(st[1]) == (2, 2, 0, 1, 2, 2.0, 0.5)
     assert tuple(st[2]) == (1, 1, 1, 1, 1, 1.0, 1.0)
     assert tuple(st[3]) == (0,) * 7  # no pixel: all zeros
     big = noise(40, 30).superpixels(count=12)
-    assert sum(r.area for r in big.stats()) == 40 * 30
-    assert [r.area for r in big.stats()] == np.bincount(np.asarray(big.labels).ravel(), minlength=big.count).tolist()
+    assert sum(r.area for r in big.stats) == 40 * 30
+    assert [r.area for r in big.stats] == np.bincount(np.asarray(big.labels).ravel(), minlength=big.count).tolist()
 
 
 def test_mask_marks_one_region_and_checks_the_number():
@@ -173,8 +173,8 @@ def test_a_region_map_from_components_has_the_background_as_region_zero():
     assert regions.count == pieces.count + 1 == 3
     assert np.asarray(regions.labels).tolist() == [[1, 0, 0], [0, 0, 2]]
     assert regions.region_of(1, 0) == 0 and regions.region_of(2, 1) == 2
-    assert regions.stats()[0].area == 4  # the background is region 0
-    assert regions.stats()[1:] == pieces.stats  # region i is the piece stats[i - 1]
+    assert regions.stats[0].area == 4  # the background is region 0
+    assert regions.stats[1:] == pieces.stats  # region i is the piece stats[i - 1]
     assert canvas_borders(regions, black(2, 3), "red").shape == (2, 3, 3)  # all that is done with regions works on it
 
 
@@ -232,6 +232,134 @@ def test_borders_take_the_width_first_like_stroke_and_the_color_is_optional():
     # the old order, color first, is an error and not a gray level or a width
     with pytest.raises(TypeError):
         stb.Canvas(pic).add_regions(regions).borders("red", 3)
+
+
+def strip(out):
+    """The pixels of the first row of an array as a list of [r, g, b]."""
+    return out[0].tolist()
+
+
+RED, BLUE, BLACK = [255, 0, 0], [0, 0, 255], [0, 0, 0]
+
+
+def stripes():
+    """Three regions side by side on a black picture: columns 0-1, 2-3 and 4-5 of one row."""
+    return black(1, 6), labelled([[0, 0, 1, 1, 2, 2]])
+
+
+def test_a_region_can_be_filled_on_its_own_and_fill_region_goes_on_with_the_item():
+    pic, regions = stripes()
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    style = item.region(1)
+    assert isinstance(style, stb.RegionStyle) and style.fill("red") is style
+    assert strip(c.finish().numpy()) == [BLACK, BLACK, RED, RED, BLACK, BLACK]
+
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    assert item.fill_region(0, "red") is item  # the item, so that it goes on
+    item.fill_region(2, (0, 0, 255)).fill_region(1, 77)  # a number is a gray level for a fill
+    assert strip(c.finish().numpy()) == [RED, RED, [77] * 3, [77] * 3, BLUE, BLUE]
+
+
+def test_several_regions_share_a_style_and_a_later_fill_is_on_top_of_the_whole_fill():
+    pic, regions = stripes()
+    for which in ([0, 2], (0, 2), range(0, 3, 2)):
+        c = stb.Canvas(pic)
+        c.add_regions(regions).regions(which).fill("red")
+        assert strip(c.finish().numpy()) == [RED, RED, BLACK, BLACK, RED, RED]
+    c = stb.Canvas(pic)
+    c.add_regions(regions).regions([]).fill("red")  # an empty list styles nothing
+    assert strip(c.finish().numpy()) == [BLACK] * 6
+    c = stb.Canvas(pic)
+    c.add_regions(regions).fill_colorize([(1, 1, 1), (2, 2, 2), (3, 3, 3)]).region(1).fill("red").region(0).fill("blue")  # the style goes from region to region
+    assert strip(c.finish().numpy()) == [BLUE, BLUE, RED, RED, [3, 3, 3], [3, 3, 3]]
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions).fill_colorize([(1, 1, 1)])
+    item.region(1).fill("red").fill("blue")  # the last one is on top
+    assert strip(c.finish().numpy()) == [[1] * 3] * 2 + [BLUE] * 2 + [[1] * 3] * 2
+
+
+def test_the_borders_of_a_region_are_the_edges_that_have_it_on_a_side():
+    pic, regions = stripes()  # the edges: between columns 1 and 2, and between 3 and 4; the line is on the left one
+
+    def drawn(*which, **style):
+        c = stb.Canvas(pic)
+        c.add_regions(regions).regions(list(which)).borders(**style)
+        return [i for i, px in enumerate(strip(c.finish().numpy())) if px != BLACK]
+
+    assert drawn(0, color="red") == [1] and drawn(2, color="red") == [3]
+    assert drawn(1, color="red") == [1, 3] and drawn(0, 2, color="red") == [1, 3] and drawn(0, 1, color="red") == [1, 3]
+    assert drawn(1, width=3, color="red") == [0, 1, 2, 3, 4] and drawn(0, width=3, color="red") == [0, 1, 2]
+    c = stb.Canvas(pic)
+    c.set_color("white")
+    c.add_regions(regions).region(0).borders()  # the canvas color, as it was when the item was added
+    assert strip(c.finish().numpy())[1] == [255] * 3
+    c = stb.Canvas(pic)
+    c.add_regions(regions).region(1).borders("red").fill("blue")  # a style chains with itself
+    assert strip(c.finish().numpy()) == [BLACK, RED, BLUE, RED, BLACK, BLACK]
+
+
+def test_the_order_is_the_fill_then_the_single_fills_then_the_borders_then_the_single_borders():
+    pic, regions = stripes()
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    item.region(0).borders(1, "red")  # asked first, drawn last
+    item.borders(1, "white").fill_mean().region(0).fill("blue")
+    out = strip(c.finish().numpy())
+    assert out[0] == BLUE and out[1] == RED and out[3] == [255] * 3  # pixel 1 is on both borders: the single one wins
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    item.region(2).fill("red").borders(1, "white")
+    item.no_fill().no_borders()  # no_fill and no_borders undo the single ones too
+    assert strip(c.finish().numpy()) == [BLACK] * 6
+
+
+def test_a_region_style_checks_its_arguments_and_keeps_the_item_alive():
+    pic, regions = stripes()
+    c = stb.Canvas(pic)
+    item = c.add_regions(regions)
+    for bad in (-1, 3):
+        with pytest.raises(IndexError):
+            item.region(bad)
+        with pytest.raises(IndexError):
+            item.fill_region(bad, "red")
+    with pytest.raises(IndexError):
+        item.regions([0, 9])
+    style = item.region(1)
+    for width in (0, -2):
+        with pytest.raises(ValueError):
+            style.borders(width, "red")
+    for bad in ((1, 77), (2, 0.5), (2.5,)):  # a number is never a border color, as for the item
+        with pytest.raises(TypeError):
+            style.borders(*bad)
+    with pytest.raises(IndexError):
+        style.region(5)
+    style.region(2).borders("red")  # still works after the errors
+    del item
+    assert style.fill("blue") is style  # the item stays alive for the style
+    c.finish()
+    with pytest.raises(ValueError):
+        style.fill("red")  # a finished canvas
+    with pytest.raises(ValueError):
+        c.add_regions(regions)
+    lone = stb.Canvas(pic).add_regions(regions).region(0)  # the canvas and the item are not named: the style keeps them
+    assert lone.fill("red") is lone
+
+
+def test_opacity_and_the_blend_of_the_item_are_those_of_the_single_regions_too():
+    pic, regions = stripes()
+    c = stb.Canvas(pic)
+    c.add_regions(regions).region(1).fill("red").region(0).borders("red")
+    item = c.add_regions(regions).opacity(0.0)
+    item.region(1).fill("red")
+    out = strip(c.finish().numpy())
+    assert out[2] == RED and out[1] == RED  # the first item at full opacity
+    pic2 = stb.Image(np.full((1, 6, 3), 100, np.uint8))
+    c = stb.Canvas(pic2)
+    c.add_regions(regions).region(1).fill((200, 0, 50, 128))  # the alpha of the color blends it in
+    out = np.array(strip(c.finish().numpy()))
+    assert np.abs(out[2] - [150, 50, 75]).max() <= 1 and out[0].tolist() == [100] * 3
 
 
 def test_a_canvas_fills_regions_with_the_mean_colour_or_a_palette():

@@ -188,12 +188,34 @@ stb::mat32f kernel_with_gil(nb::handle h) {
 }
 
 
+// ---- arrays that do not need NumPy
+// Is NumPy installed? Found once.
+bool numpy_installed() {
+    static const bool found = [] {
+        try {
+            nb::module_::import_("numpy");
+            return true;
+        } catch (const nb::python_error&) {
+            return false;
+        }
+    }();
+    return found;
+}
+
+// A 2D array of `data` (no copy; `owner` is kept alive by it): a NumPy array if NumPy is installed, else a memoryview with
+// the same shape and format. np.asarray() takes either without a copy. The memoryview is read-only if T is const.
+template <typename T>
+nb::object array2d(T* data, std::size_t rows, std::size_t cols, nb::handle owner) {
+    const std::size_t shape[2] = {rows, cols};
+    if (numpy_installed()) return nb::cast(nb::ndarray<nb::numpy, T, nb::ndim<2>>(data, 2, shape, owner));
+    return nb::cast(nb::ndarray<nb::memview, T, nb::ndim<2>>(data, 2, shape, owner));  // a memoryview of the buffer
+}
+
 // ---- the region map as a Python object
 nb::object labels_view(nb::handle self) {
     const stb::region_map& m = nb::cast<const stb::region_map&>(self);
     if (m.empty()) throw std::invalid_argument("the map is empty");
-    const std::size_t shape[2] = {std::size_t(m.height()), std::size_t(m.width())};
-    return nb::cast(nb::ndarray<nb::numpy, const std::int32_t, nb::ndim<2>>(m.labels().data(), 2, shape, self));  // read-only view; keeps the map alive
+    return array2d<const std::int32_t>(m.labels().data(), std::size_t(m.height()), std::size_t(m.width()), self);  // read-only; keeps the map alive
 }
 
 constexpr const char* edge_doc =
@@ -831,7 +853,7 @@ void bind_segmentation(nb::module_& m, nb::class_<stb::image>& image_cls) {
                                 v.height, double(v.cx), double(v.cy));
         });
     nb::class_<stb::components>(m, "Components",
-                                "The pieces of a mask: `labels` (int32 array (H, W), 0 the background, 1..count in the order of the first value of\n"
+                                "The pieces of a mask: `labels` (int32 array (H, W), a NumPy array or, without NumPy, a memoryview: 0 the background, 1..count in the order of the first value of\n"
                                 "each piece), `count`, and `stats` (a list of ComponentStat, one per piece: the piece labelled i + 1 is\n"
                                 "stats[i]; area, x, y, width, height and the centre of mass cx, cy).")
         .def_prop_ro("count", [](const stb::components& c) { return c.count; })
@@ -839,9 +861,8 @@ void bind_segmentation(nb::module_& m, nb::class_<stb::image>& image_cls) {
                      [](nb::handle self) {
                          const stb::components& c = nb::cast<const stb::components&>(self);
                          static const std::int32_t none = 0;
-                         const std::size_t shape[2] = {std::size_t(c.labels.height()), std::size_t(c.labels.width())};
                          const std::int32_t* data = c.labels.empty() ? &none : c.labels.data();
-                         return nb::cast(nb::ndarray<nb::numpy, const std::int32_t, nb::ndim<2>>(data, 2, shape, self));  // read-only, keeps the object alive
+                         return array2d<const std::int32_t>(data, std::size_t(c.labels.height()), std::size_t(c.labels.width()), self);  // read-only, keeps the object alive
                      })
         .def_prop_ro("stats", [](const stb::components& c) { return stats_list(c); })
         .def("__repr__", [](const stb::components& c) { return "<libstb.Components count=" + std::to_string(c.count) + ">"; });
@@ -1013,7 +1034,8 @@ void bind_filter(nb::module_& m) {
         .def_prop_ro("height", &stb::region_map::height)
         .def_prop_ro("count", &stb::region_map::count, "How many regions there are.")
         .def_prop_ro("labels", [](nb::handle self) { return labels_view(self); },
-                     "The label of every pixel as a read-only int32 array of shape (H, W) (a view: no copy).")
+                     "The label of every pixel (the region of pixel (x, y) is labels[y, x]) as a read-only int32 array of shape (H, W):\n"
+                     "a NumPy array if NumPy is installed, else a memoryview. Either way it is a view, with no copy.")
         .def(
             "region_of",
             [](const stb::region_map& map, int x, int y) {
@@ -1033,15 +1055,16 @@ void bind_filter(nb::module_& m) {
                 const std::size_t n = std::size_t(means.width()), c = std::size_t(means.channels());
                 auto* owned = new std::vector<float>(means.data(), means.data() + n * c);
                 nb::capsule owner(owned, [](void* p) noexcept { delete static_cast<std::vector<float>*>(p); });
-                const std::size_t shape[2] = {n, c};
-                return nb::ndarray<nb::numpy, float>(owned->data(), 2, shape, owner);
+                return array2d<float>(owned->data(), n, c, owner);
             },
-            "src"_a, "The mean of every region, per channel and not rounded, as a float32 array of shape (count, channels).")
-        .def(
+            "src"_a,
+            "The mean of every region, per channel and not rounded, as a float32 array of shape (count, channels): a NumPy array if\n"
+            "NumPy is installed, else a memoryview.")
+        .def_prop_ro(
             "stats", [](const stb::region_map& map) { return stats_list(map.stats()); },
             "The size of every region and its bounding box and centroid, as a list of ComponentStat (the same as the stats of\n"
             "connected_components) with `area`, `x`, `y`, `width`, `height`, `cx` and `cy`. Item r is region r; a region with\n"
-            "no pixel is all zeros.")
+            "no pixel is all zeros. A new list at every access: keep it in a variable.")
         .def(
             "mask",
             [](const stb::region_map& map, int region) -> stb::image {

@@ -94,6 +94,109 @@ UTEST(libstb_region_map_tests, test_the_width_is_the_width_of_the_line_centred_o
     ASSERT_THROWS(cv.add_regions(sp).borders(-1, c), std::invalid_argument);
 }
 
+namespace {
+
+// Three regions side by side on a black picture: columns 0-1, 2-3 and 4-5 of one row.
+stb::region_map stripe_map() { return stb::region_map(stb::mat32i(6, 1, 1, std::vector<std::int32_t>{0, 0, 1, 1, 2, 2}), 3); }
+stb::image stripe_picture() { return stb::image(6, 1, stb::pixel_format::rgb); }
+
+// The first row of a finished canvas as 0 (black) or the red channel, to read what was drawn.
+std::vector<int> red_of(const stb::image& pic) {
+    std::vector<int> out;
+    for (int x = 0; x < pic.width(); ++x) out.push_back(int(pic(x, 0, 0)));
+    return out;
+}
+
+}  // namespace
+
+UTEST(libstb_region_map_tests, test_a_region_can_be_filled_on_its_own_and_fill_region_goes_on_with_the_item) {
+    stb::canvas a(stripe_picture());
+    a.add_regions(stripe_map()).region(1).fill("red");
+    EXPECT_TRUE(red_of(a.finish()) == (std::vector<int>{0, 0, 255, 255, 0, 0}));
+
+    stb::canvas b(stripe_picture());
+    stb::canvas::regions_item& item = b.add_regions(stripe_map());
+    EXPECT_TRUE(&item.fill_region(0, stb::color(255, 0, 0)) == &item);  // the item, so that it goes on
+    item.fill_region(2, "red");
+    EXPECT_TRUE(red_of(b.finish()) == (std::vector<int>{255, 255, 0, 0, 255, 255}));
+
+    stb::canvas c(stripe_picture());
+    c.add_regions(stripe_map()).regions({0, 2}).fill("red");  // several regions with one style
+    EXPECT_TRUE(red_of(c.finish()) == (std::vector<int>{255, 255, 0, 0, 255, 255}));
+
+    stb::canvas d(stripe_picture());
+    d.add_regions(stripe_map()).regions({}).fill("red");  // an empty list styles nothing
+    EXPECT_TRUE(red_of(d.finish()) == (std::vector<int>(6, 0)));
+
+    stb::canvas e(stripe_picture());
+    e.add_regions(stripe_map()).fill_colorize({stb::color(1, 1, 1), stb::color(2, 2, 2), stb::color(3, 3, 3)}).region(1).fill("red").region(0).fill("blue");
+    const stb::image out = e.finish();
+    EXPECT_EQ(0, int(out(0, 0, 0)));
+    EXPECT_EQ(255, int(out(0, 0, 2)));  // region 0 blue
+    EXPECT_EQ(255, int(out(2, 0, 0)));  // region 1 red
+    EXPECT_EQ(3, int(out(4, 0, 0)));    // region 2: its own colour of the fill
+}
+
+UTEST(libstb_region_map_tests, test_the_borders_of_a_region_are_the_edges_that_have_it_on_a_side) {
+    // the edges: between columns 1 and 2, and between 3 and 4; the line is on the left one
+    const auto drawn = [](const std::vector<int>& which, int width) {
+        stb::canvas cv(stripe_picture());
+        cv.add_regions(stripe_map()).regions(which).borders(width, "red");
+        std::vector<int> cols;
+        const std::vector<int> red = red_of(cv.finish());
+        for (int x = 0; x < 6; ++x)
+            if (red[std::size_t(x)]) cols.push_back(x);
+        return cols;
+    };
+    EXPECT_TRUE(drawn({0}, 1) == (std::vector<int>{1}));
+    EXPECT_TRUE(drawn({2}, 1) == (std::vector<int>{3}));
+    EXPECT_TRUE(drawn({1}, 1) == (std::vector<int>{1, 3}));
+    EXPECT_TRUE(drawn({0, 2}, 1) == (std::vector<int>{1, 3}));
+    EXPECT_TRUE(drawn({1}, 3) == (std::vector<int>{0, 1, 2, 3, 4}));
+    EXPECT_TRUE(drawn({0}, 3) == (std::vector<int>{0, 1, 2}));
+
+    stb::canvas w(stripe_picture());
+    w.set_color("white");
+    w.add_regions(stripe_map()).region(0).borders();  // the canvas colour, as it was when the item was added
+    EXPECT_EQ(255, int(w.finish()(1, 0, 1)));
+
+    stb::canvas c(stripe_picture());
+    c.add_regions(stripe_map()).region(1).borders("red").fill("blue");  // a style chains with itself
+    const stb::image out = c.finish();
+    EXPECT_EQ(255, int(out(1, 0, 0)));  // the border
+    EXPECT_EQ(255, int(out(2, 0, 2)));  // the fill
+    EXPECT_EQ(0, int(out(2, 0, 0)));
+    EXPECT_EQ(255, int(out(3, 0, 0)));  // the border is on top of the fill
+}
+
+UTEST(libstb_region_map_tests, test_the_single_styles_are_drawn_in_their_order_undone_by_no_fill_and_checked) {
+    stb::canvas a(stripe_picture());
+    stb::canvas::regions_item& item = a.add_regions(stripe_map());
+    item.region(0).borders(1, "red");  // asked first, drawn after the borders of the whole item
+    item.borders(1, "white").fill_mean().region(0).fill("blue");
+    const stb::image out = a.finish();
+    EXPECT_EQ(255, int(out(0, 0, 2)));  // the fill of the region
+    EXPECT_EQ(255, int(out(1, 0, 0)));  // pixel 1 is on both borders: the single one is on top, red
+    EXPECT_EQ(0, int(out(1, 0, 1)));
+    EXPECT_EQ(255, int(out(3, 0, 1)));  // pixel 3 is only on the white border of the item
+
+    stb::canvas b(stripe_picture());
+    stb::canvas::regions_item& undone = b.add_regions(stripe_map());
+    undone.region(2).fill("red").borders(1, "white");
+    undone.no_fill().no_borders();  // they undo the single ones too
+    EXPECT_TRUE(red_of(b.finish()) == (std::vector<int>(6, 0)));
+
+    stb::canvas c(stripe_picture());
+    stb::canvas::regions_item& item2 = c.add_regions(stripe_map());
+    ASSERT_THROWS(item2.region(3), std::out_of_range);
+    ASSERT_THROWS(item2.region(-1), std::out_of_range);
+    ASSERT_THROWS(item2.regions({0, 9}), std::out_of_range);
+    ASSERT_THROWS(item2.fill_region(3, "red"), std::out_of_range);
+    ASSERT_THROWS(item2.region(0).borders(0, "red"), std::invalid_argument);
+    item2.opacity(0.0f).region(1).fill("red");  // the opacity of the item is that of the single fills too
+    EXPECT_TRUE(red_of(c.finish()) == (std::vector<int>(6, 0)));
+}
+
 UTEST(libstb_region_map_tests, test_a_thick_border_is_the_thin_one_grown_by_a_disk_of_that_diameter) {
     // blocks of 4 x 3 pixels with a few single pixels in them, so that the border has corners, ends and points
     const int w = 11, h = 9;
@@ -142,6 +245,27 @@ UTEST(libstb_region_map_tests, test_the_alpha_of_the_border_colour_blends_it_int
     EXPECT_TRUE(std::abs(int(half(0, 0, 2)) - 75) <= 1);
     EXPECT_EQ(100, int(half(1, 0, 0)));  // not on the border: untouched
     EXPECT_EQ(100, int(draw(stb::color(200, 0, 50, 0))(0, 0, 0)));  // alpha 0 draws nothing
+}
+
+UTEST(libstb_region_map_tests, test_stats_are_found_once_and_follow_a_copy_and_a_move) {
+    const stb::region_map sp(stb::mat32i(3, 2, 1, std::vector<std::int32_t>{0, 0, 1, 0, 2, 1}), 3);
+    const std::vector<stb::component_stat>& a = sp.stats();
+    EXPECT_TRUE(&a == &sp.stats());  // the same vector every time: nothing is computed again
+    ASSERT_EQ(3u, a.size());
+    EXPECT_EQ(3, a[0].area);
+
+    const stb::region_map copy = sp.copy();
+    ASSERT_EQ(3u, copy.stats().size());
+    EXPECT_EQ(3, copy.stats()[0].area);
+    EXPECT_TRUE(&copy.stats() != &sp.stats());  // a copy has its own
+
+    stb::region_map moved = sp.copy();
+    const stb::region_map taken(std::move(moved));
+    EXPECT_EQ(2, taken.stats()[1].area);
+
+    const std::vector<stb::component_stat> from_temporary = sp.copy().stats();  // a temporary map gives a copy, not a dangling reference
+    EXPECT_EQ(3, from_temporary[0].area);
+    EXPECT_EQ(0u, stb::region_map().stats().size());  // an empty map: no regions
 }
 
 UTEST(libstb_region_map_tests, test_stats_gives_size_box_and_centroid_of_every_region) {

@@ -8,9 +8,9 @@ import Compare from '@site/src/components/Compare';
 
 A `RegionMap` (`stb::region_map` in C++) is a label for every pixel: the region the pixel is in, a number from 0 to `count - 1`. A region is whatever carries a label, so it need not be one piece. Segmentations give one ([superpixels](superpixels) today, and the pieces of [connected components](components) can be turned into one), and you can build one from any array of labels. What follows works on every map. It has:
 
-- `count`, the number of regions, and `region_of(x, y)`, the region of a pixel;
-- `mean_colors(img)`, the mean of every region as numbers, one per region and not rounded;
-- `stats()`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in Python a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`), and `mask(region)`, a gray image that is 255 inside one region.
+- `count`, the number of regions, `region_of(x, y)`, the region of a pixel, and `labels`, the region of every pixel (in Python `labels[y, x]`: a NumPy array, or a read-only `memoryview` if NumPy is not installed; `np.asarray(regions.labels)` takes either without a copy);
+- `mean_colors(img)`, the mean of every region as numbers, one per region and not rounded (in Python a float32 array of shape `(count, channels)`, again a NumPy array or a `memoryview`);
+- `stats`, the area, the bounding box and the centroid of every region (the same description as the pieces of `connected_components`; in C++ `stats()`, found once when the map is made; in Python a property giving a list of `ComponentStat`: `area`, `x`, `y`, `width`, `height`, `cx`, `cy`, new at every access, so keep it in a variable), and `mask(region)`, a gray image that is 255 inside one region.
 
 A map is drawn on a [`Canvas`](#on-a-canvas), together with the texts, the shapes and the images: its borders, every region in the mean color of the picture below it, or every region in a color of its own.
 
@@ -65,13 +65,35 @@ out = c.finish()
 
 `borders(width, color)` sets the line (the width is 1 and the color the canvas color if left out; the same shape as `stroke(width, color)` of the shapes; `borders(color)`, with only a color, is `borders(1, color)`; in Python a number is never a color there, not even as a gray level, so that it cannot be taken for the width), `no_borders()` takes it away again, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
 
+### One region on its own
+
+`region(r)` styles a single region of the item and `regions(list)` several with the same style: `fill(color)` paints them, `borders(width, color)` draws the lines around them (every edge that has one of them on a side, shared edges included). The style goes on with itself, and `region()` / `regions()` move it to other regions of the same item. `fill_region(r, color)` is the shorthand of `region(r).fill(color)` that gives the item back, so that it goes on with the item (`fill_mean().fill_region(4, color)`).
+
+```cpp
+stb::canvas c(photo);
+c.add_regions(regions).fill_mean().region(4).fill(stb::color(255, 0, 0, 160)).borders(2, "white");
+c.add_regions(regions).regions({7, 9}).borders("yellow");   // the lines around 7 and around 9
+stb::image out = c.finish();
+```
+
+```python
+c = stb.Canvas(photo)
+c.add_regions(regions).fill_mean().region(4).fill((255, 0, 0, 160)).borders(2, "white")
+c.add_regions(regions).regions([7, 9]).borders("yellow")
+out = c.finish()
+```
+
+The drawing order of an item is: the fill of every region, the fills of single regions, the borders, the borders of single regions, each in the order they were asked for (the last fill of a region is on top). `no_fill()` and `no_borders()` undo the single ones too, `opacity`, `blend` and `composite` of the item are those of all of them, and a region outside `0 <= r < count` throws `out_of_range` (`IndexError` in Python). The colors are those of everywhere, with the one exception of `borders`: in Python a number is never its color. An empty list styles nothing.
+
 ## API at a glance
 
 <Differ rows={[
   ['Count, region of a pixel', '`regions.count`, `regions.region_of(x, y)`', '`regions.count()`, `regions.region_of(x, y)`'],
-  ['Mean colors', '`regions.mean_colors(img)` (a float32 array, one row per region)', '`regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
-  ['Size, box, centroid', '`regions.stats()` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
+  ['The label map', '`regions.labels` (a NumPy array, or a memoryview without NumPy)', '`regions.labels()`, a `stb::mat32i`'],
+  ['Mean colors', '`regions.mean_colors(img)` (a float32 array or memoryview, one row per region)', '`regions.mean_colors(img)` (a `mat32f`, `count` pixels wide)'],
+  ['Size, box, centroid', '`regions.stats` (a list of `ComponentStat`, one per region)', '`regions.stats()` (a `std::vector<component_stat>`)'],
   ['One region', '`regions.mask(region)`', '`regions.mask(region)`'],
+  ['One region on a canvas', '`item.region(r).fill(color)`, `.borders(width, color)`, `item.regions([..])`, `item.fill_region(r, color)`', '`item.region(r).fill(color)`, `.borders(width, color)`, `item.regions({..})`, `item.fill_region(r, color)`'],
   ['Your own map', '`stb.RegionMap(labels, count=None)`', '`stb::region_map(labels, count)`'],
   ['Borders, mean colors, a color per region', '`canvas.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette=None)`', '`c.add_regions(regions).borders(width, color)`, `.fill_mean()`, `.fill_colorize(palette)`'],
   ['From connected components', '`stb.RegionMap(components)`', '`stb::region_map(components)`'],

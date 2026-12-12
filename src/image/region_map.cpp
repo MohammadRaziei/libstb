@@ -9,17 +9,59 @@
 
 namespace stb {
 
+namespace {
+
+// The area, bounding box and centroid of every region in one pass over the labels (labels are valid: in [0, count)).
+std::vector<component_stat> compute_stats(const mat32i& labels_, int count_) {
+    std::vector<component_stat> out(static_cast<std::size_t>(count_));
+    if (labels_.empty()) return out;
+    const int w = labels_.width(), h = labels_.height();
+    std::vector<std::int64_t> sx(out.size(), 0), sy(out.size(), 0);
+    std::vector<int> x1(out.size(), 0), y1(out.size(), 0);  // the last column and row of the box; the box starts as the first pixel
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const std::size_t l = std::size_t(labels_(x, y));
+            component_stat& r = out[l];
+            if (r.area == 0) {
+                r.x = x1[l] = x;
+                r.y = y1[l] = y;
+            } else {
+                r.x = std::min(r.x, x);
+                r.y = std::min(r.y, y);
+                x1[l] = std::max(x1[l], x);
+                y1[l] = std::max(y1[l], y);
+            }
+            ++r.area;
+            sx[l] += x;
+            sy[l] += y;
+        }
+    }
+    for (std::size_t l = 0; l < out.size(); ++l) {
+        component_stat& r = out[l];
+        if (r.area == 0) continue;
+        r.width = x1[l] - r.x + 1;
+        r.height = y1[l] - r.y + 1;
+        r.cx = float(double(sx[l]) / double(r.area));
+        r.cy = float(double(sy[l]) / double(r.area));
+    }
+    return out;
+}
+
+}  // namespace
+
 region_map::region_map(mat32i labels, int count) : labels_(std::move(labels)), count_(count) {
     if (!labels_.empty() && labels_.channels() != 1) throw std::invalid_argument("labels must have one channel");
     if (count < 1) throw std::invalid_argument("count must be >= 1");
     for (const std::int32_t v : labels_)
         if (v < 0 || v >= count) throw std::invalid_argument("every label must be in [0, count)");
+    stats_ = compute_stats(labels_, count_);
 }
 
 region_map region_map::copy() const {
     region_map m;
     m.labels_ = labels_.copy();
     m.count_ = count_;
+    m.stats_ = stats_;
     return m;
 }
 
@@ -27,13 +69,15 @@ namespace {
 
 // The pixels of the border of the map: 1 where it is, 0 elsewhere. Width 1 is the pixels whose right or lower
 // neighbour has another label; a larger one grows that line by a disk of that diameter (see region_map::border_layer).
-std::vector<std::uint8_t> border_mask(const mat32i& L, int width) {
+std::vector<std::uint8_t> border_mask(const mat32i& L, int width, const std::vector<std::uint8_t>* only) {
     const int w = L.width(), h = L.height();
     std::vector<std::uint8_t> thin(std::size_t(w) * std::size_t(h), 0);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             const std::int32_t l = L(x, y);
-            if ((x + 1 < w && L(x + 1, y) != l) || (y + 1 < h && L(x, y + 1) != l)) thin[std::size_t(y) * std::size_t(w) + std::size_t(x)] = 1;
+            // an edge: the neighbour is in another region (and, with `only`, one of the two regions is chosen)
+            const auto edge = [&](std::int32_t other) { return other != l && (!only || (*only)[std::size_t(l)] || (*only)[std::size_t(other)]); };
+            if ((x + 1 < w && edge(L(x + 1, y))) || (y + 1 < h && edge(L(x, y + 1)))) thin[std::size_t(y) * std::size_t(w) + std::size_t(x)] = 1;
         }
     }
     if (width == 1) return thin;
@@ -113,10 +157,26 @@ color golden_color(std::int32_t label) {
 
 }  // namespace
 
-image8u region_map::border_layer(const color& c, int width) const {
+image8u region_map::region_layer(const std::vector<std::uint8_t>& chosen, const color& c) const {
+    if (empty()) return image8u();
+    image8u out(this->width(), height(), pixel_format::rgba);
+    std::uint8_t* d = out.data();
+    const std::int32_t* L = labels_.data();
+    const std::size_t N = labels_.size();
+    for (std::size_t p = 0; p < N; ++p) {
+        if (!chosen[std::size_t(L[p])]) continue;
+        d[p * 4 + 0] = c.r();
+        d[p * 4 + 1] = c.g();
+        d[p * 4 + 2] = c.b();
+        d[p * 4 + 3] = c.a();
+    }
+    return out;
+}
+
+image8u region_map::border_layer(const color& c, int width, const std::vector<std::uint8_t>* only) const {
     if (width < 1) throw std::invalid_argument("width must be >= 1");
     if (empty()) return image8u();
-    const std::vector<std::uint8_t> border = border_mask(labels_, width);
+    const std::vector<std::uint8_t> border = border_mask(labels_, width, only);
     image8u out(this->width(), height(), pixel_format::rgba);
     std::uint8_t* d = out.data();
     for (std::size_t p = 0; p < border.size(); ++p) {
@@ -157,41 +217,6 @@ mat32f region_map::mean_colors(const mat8u& src) const {
     for (std::size_t l = 0; l < std::size_t(count_); ++l)
         for (std::size_t k = 0; k < r.channels; ++k)
             d[l * r.channels + k] = r.n[l] ? float(double(r.sum[l * r.channels + k]) / double(r.n[l])) : 0.0f;
-    return out;
-}
-
-std::vector<component_stat> region_map::stats() const {
-    std::vector<component_stat> out(static_cast<std::size_t>(count_));
-    if (empty()) return out;
-    const int w = width(), h = height();
-    std::vector<std::int64_t> sx(out.size(), 0), sy(out.size(), 0);
-    std::vector<int> x1(out.size(), 0), y1(out.size(), 0);  // the last column and row of the box; the box starts as the first pixel
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            const std::size_t l = std::size_t(labels_(x, y));
-            component_stat& r = out[l];
-            if (r.area == 0) {
-                r.x = x1[l] = x;
-                r.y = y1[l] = y;
-            } else {
-                r.x = std::min(r.x, x);
-                r.y = std::min(r.y, y);
-                x1[l] = std::max(x1[l], x);
-                y1[l] = std::max(y1[l], y);
-            }
-            ++r.area;
-            sx[l] += x;
-            sy[l] += y;
-        }
-    }
-    for (std::size_t l = 0; l < out.size(); ++l) {
-        component_stat& r = out[l];
-        if (r.area == 0) continue;
-        r.width = x1[l] - r.x + 1;
-        r.height = y1[l] - r.y + 1;
-        r.cx = float(double(sx[l]) / double(r.area));
-        r.cy = float(double(sy[l]) / double(r.area));
-    }
     return out;
 }
 

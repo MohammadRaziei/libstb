@@ -444,11 +444,53 @@ void bind_font(nb::module_& m) {
             throw nb::type_error("borders: a color is a name, '#rrggbb' or a tuple, not a number (the width is the first argument)");
         return text_colour(c);
     };
+    using region_style = regions_item::region_style;
+    constexpr auto keep_style = nb::rv_policy::reference_internal;
+    nb::class_<region_style>(
+        m, "RegionStyle",
+        "One region of a Canvas.add_regions() item, or a few, styled on their own, as returned by CanvasRegions.region() and\n"
+        "CanvasRegions.regions(). It draws on that item and keeps it alive; its methods change this style and return it, so calls chain.\n"
+        "Every method raises ValueError once the Canvas was finished.")
+        .def(
+            "fill", [](region_style& t, nb::handle color) -> region_style& { return t.fill(text_colour(color)); }, "color"_a, keep_style,
+            "These regions in `color` (its alpha blends it in), over the fill of the item.")
+        .def(
+            "borders",
+            [](region_style& t, int width, nb::handle color) -> region_style& {
+                if (color.is_valid() && !color.is_none()) return t.borders(width, border_colour(color));
+                return t.borders(width);
+            },
+            "width"_a = 1, "color"_a = nb::none(), keep_style,
+            "The lines around these regions (every edge that has one of them on a side), `width` pixels wide (1 by default), in `color` (the Canvas colour\n"
+            "as it was when the item was added if left out). The same as CanvasRegions.borders(). ValueError if width < 1.")
+        .def(
+            "borders", [](region_style& t, nb::handle color) -> region_style& { return t.borders(1, border_colour(color)); }, "color"_a, keep_style,
+            "borders(color): one pixel wide, in `color`, the shorthand of borders(1, color).")
+        .def(
+            "region", [](region_style& t, int r) { return t.region(r); }, "region"_a, nb::keep_alive<0, 1>(),
+            "Another region of the same item. IndexError unless 0 <= region < count.")
+        .def(
+            "regions", [](region_style& t, std::vector<int> rs) { return t.regions(std::move(rs)); }, "regions"_a, nb::keep_alive<0, 1>(),
+            "Other regions of the same item, with the same style. IndexError unless every one is in [0, count).");
+
     nb::class_<regions_item>(
         m, "CanvasRegions",
         "The regions of a RegionMap on a Canvas, as returned by Canvas.add_regions(). It starts with no borders and no fill, so \n"
-        "it draws nothing until borders() or a fill_* is called; the fill is drawn first, then the borders. Each method \n"
+        "it draws nothing until borders(), a fill_* or a region() style is called. The order of drawing is: the fill of every region, the\n"
+        "fills of single regions, the borders, the borders of single regions, each in the order they were asked for. Each method \n"
         "changes this item only and returns it, so calls chain. Every method raises ValueError once the Canvas was finished.")
+        .def(
+            "region", [](regions_item& t, int r) { return t.region(r); }, "region"_a, nb::keep_alive<0, 1>(),
+            "One region on its own: region(4).fill(\"red\"), region(4).borders(3, \"white\"). The RegionStyle draws on this item.\n"
+            "IndexError unless 0 <= region < count.")
+        .def(
+            "regions", [](regions_item& t, std::vector<int> rs) { return t.regions(std::move(rs)); }, "regions"_a, nb::keep_alive<0, 1>(),
+            "Several regions with the same style: regions([4, 7]).fill(\"red\"). An empty list styles nothing. IndexError unless every\n"
+            "one is in [0, count).")
+        .def(
+            "fill_region", [](regions_item& t, int r, nb::handle color) -> regions_item& { return t.fill_region(r, text_colour(color)); },
+            "region"_a, "color"_a, keep,
+            "The shorthand of region(r).fill(color) that gives the item back, so that it goes on with the item: fill_mean().fill_region(4, color).")
         .def(
             "borders",
             [](regions_item& t, int width, nb::handle color) -> regions_item& {
@@ -463,7 +505,7 @@ void bind_font(nb::module_& m) {
             "borders", [](regions_item& t, nb::handle color) -> regions_item& { return t.borders(1, border_colour(color)); }, "color"_a, keep,
             "borders(color): one pixel wide, in `color`, the shorthand of borders(1, color). The first argument is the width when it is an int and "
             "the color otherwise (a name, a tuple), so borders(\"red\") and borders(3, \"red\") work and borders(\"red\", 3) is a TypeError.")
-        .def("no_borders", [](regions_item& t) -> regions_item& { return t.no_borders(); }, keep, "Draw no borders (the start): undoes an earlier borders().")
+        .def("no_borders", [](regions_item& t) -> regions_item& { return t.no_borders(); }, keep, "Draw no borders (the start): undoes an earlier borders(), and the borders of single regions.")
         .def("fill_mean", [](regions_item& t) -> regions_item& { return t.fill_mean(); }, keep,
              "Fill every region with the mean colour of the picture below it, as it is when this item is reached.")
         .def(
@@ -479,7 +521,7 @@ void bind_font(nb::module_& m) {
             "palette"_a = nb::none(), keep,
             "Fill every region with a colour of its own (see RegionMap.colorize), or region r with palette[r % len(palette)]. "
             "ValueError for an empty palette.")
-        .def("no_fill", [](regions_item& t) -> regions_item& { return t.no_fill(); }, keep, "Do not fill.")
+        .def("no_fill", [](regions_item& t) -> regions_item& { return t.no_fill(); }, keep, "Do not fill (the start): undoes a fill_* and the fills of single regions.")
         .def(
             "blend", [](regions_item& t, nb::handle mode) -> regions_item& { return t.blend(to_blend_mode(mode)); }, "mode"_a, keep,
             "How the colours mix: a BlendMode or its name (\"normal\" by default).")

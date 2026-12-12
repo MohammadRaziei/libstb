@@ -6,7 +6,7 @@
 //   region_map regions = stb::superpixel(img, 300).run();                      // or region_map(labels, count)
 //   region_map pieces = stb::region_map(stb::connected_components(mask));      // 0 is the background, then the pieces
 //   int r = regions.region_of(x, y);                                             // the region of a pixel
-//   std::vector<component_stat> st = regions.stats();                           // size, box and centroid of every region
+//   const std::vector<component_stat>& st = regions.stats();                    // size, box and centroid of every region
 //   mat32f means = regions.mean_colors(img);                                    // the mean of every region, per channel
 //
 // A region_map is drawn on a canvas (stb/draw.hpp): canvas c(img); c.add_regions(regions).borders(3, "red").fill_mean();
@@ -62,10 +62,12 @@ public:
     // yourself, gives 0). Throws invalid_argument if src is not the map's size or has more than 4 channels.
     mat32f mean_colors(const mat8u& src) const;
 
-    // Size (area), bounding box and centroid of every region, in one pass: element r is region r. The same description
-    // as the pieces of connected_components() have. A region with no pixels (possible in a map that you made yourself)
-    // is all zeros.
-    std::vector<component_stat> stats() const;
+    // Size (area), bounding box and centroid of every region: element r is region r. The same description as the pieces of
+    // connected_components() have (components::stats, but that one is a member: here the map is a class). They are found
+    // once, when the map is made, so this costs nothing. A region with no pixels (possible in a map that you made yourself)
+    // is all zeros. On a temporary map it gives a copy, not a reference that would dangle.
+    const std::vector<component_stat>& stats() const& noexcept { return stats_; }
+    std::vector<component_stat> stats() && { return std::move(stats_); }
     // A gray image of the map's size: 255 on the pixels of `region` and 0 on the others. Throws out_of_range unless
     // 0 <= region < count().
     image8u mask(int region) const;
@@ -76,7 +78,11 @@ private:
     // border when its right or lower neighbour is in another region, so the line of width 1 is on the left or upper side of
     // every edge. A larger width is that line grown by a disk of that diameter: the border is centred on the edge (for an
     // odd width the extra pixel is on the left or upper side) and its ends are round. Throws invalid_argument if width < 1.
-    image8u border_layer(const color& c, int width) const;
+    // With `only` (count() flags, 1 for a chosen region) just the edges that have a chosen region on one side or on both.
+    image8u border_layer(const color& c, int width, const std::vector<std::uint8_t>* only = nullptr) const;
+    // An RGBA image of the map's size, transparent except on the pixels of the chosen regions (`chosen`: count() flags, 1 for a
+    // chosen region), which are in colour `c` with its alpha.
+    image8u region_layer(const std::vector<std::uint8_t>& chosen, const color& c) const;
     // `src` with every pixel replaced by the mean of its region, per channel (rounded). Same format as src. Throws
     // invalid_argument if src is not the map's size or has more than 4 channels.
     image8u mean_picture(const mat8u& src) const;
@@ -87,6 +93,7 @@ private:
 
     mat32i labels_;
     int count_ = 0;
+    std::vector<component_stat> stats_;  // found when the map is made: count_ entries (none for an empty map)
 };
 
 }  // namespace stb

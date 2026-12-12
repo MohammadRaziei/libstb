@@ -70,7 +70,13 @@ def test_stats_of_regions_and_pieces_work_without_numpy():
         area, x, y, width, height, cx, cy = first
         assert (area, cx, cy) == (16, 1.5, 1.5)
         regions = stb.RegionMap(pieces)
-        assert len(regions.stats()) == regions.count and sum(s.area for s in regions.stats()) == 16 * 16
+        assert len(regions.stats) == regions.count and sum(s.area for s in regions.stats) == 16 * 16
+        labels = regions.labels  # a memoryview without NumPy: the same shape and values, no copy
+        assert isinstance(labels, memoryview) and labels.shape == (16, 16) and labels.readonly and labels.format == 'i'
+        assert labels[0, 0] == regions.region_of(0, 0) and labels[15, 15] == regions.region_of(15, 15) and labels[0, 0] != labels[0, 4]  # 0 is the background; (0, 0) is in a piece
+        assert pieces.labels.shape == (16, 16) and set(pieces.labels.tolist()[0]) <= set(range(pieces.count + 1))
+        means = regions.mean_colors(stb.Image(memoryview(raw).cast('B', shape=[16, 16, 1])))
+        assert isinstance(means, memoryview) and means.shape == (regions.count, 1) and means.format == 'f' and means[0, 0] == 0.0 and means[1, 0] == 255.0  # the background, then the first white piece
     """)
     assert r.returncode == 0, r.stderr
 

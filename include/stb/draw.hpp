@@ -381,11 +381,57 @@ public:
     };
 
     // The regions of a region_map on a canvas, as returned by add_regions. It starts with no borders and no fill, so it
-    // draws nothing until borders() or a fill_* is called; the fill is drawn first, then the borders on top. Each
-    // method changes this item only and returns it. The two parts are two layers, and blend(), composite() and opacity()
-    // are the settings of both, as for an image_item.
+    // draws nothing until borders(), a fill_* or a region() style is called. The order of drawing is: the fill of every
+    // region, the fills of single regions, the borders, the borders of single regions, each in the order they were asked
+    // for. Each method changes this item only and returns it. All of these are layers, and blend(), composite() and
+    // opacity() are the settings of all of them, as for an image_item.
     class regions_item {
     public:
+        class region_style {
+        public:
+            // These regions in colour `c` (its alpha blends it in), over the fill of the item.
+            region_style& fill(const stb::color& c) {
+                item_->check();
+                if (!ids_.empty()) item_->region_fills_.push_back({ids_, c});
+                return *this;
+            }
+            // The lines around these regions: every edge that has one of them on a side, `width` pixels wide (see
+            // regions_item::borders), in colour `c` or in the canvas colour as it was when the item was added.
+            region_style& borders(int width, const stb::color& c) {
+                item_->check();
+                if (width < 1) throw std::invalid_argument("canvas: border width must be >= 1");
+                if (!ids_.empty()) item_->region_borders_.push_back({ids_, c, width});
+                return *this;
+            }
+            region_style& borders(int width = 1) { return borders(width, item_->default_); }
+            region_style& borders(const stb::color& c) { return borders(1, c); }
+            // Other regions of the same item.
+            region_style region(int r) { return item_->region(r); }
+            region_style regions(std::vector<int> rs) { return item_->regions(std::move(rs)); }
+
+        private:
+            friend class regions_item;
+            region_style(regions_item* item, std::vector<int> ids) : item_(item), ids_(std::move(ids)) {}
+            regions_item* item_;
+            std::vector<int> ids_;
+        };
+
+        // One region on its own: region(4).fill("red"), region(4).borders(3, "white"). The style is a view of this item, so it
+        // lives as long as the canvas does. Throws out_of_range unless 0 <= r < count of the map.
+        region_style region(int r) { return regions(std::vector<int>{r}); }
+        // Several regions with the same style: regions({4, 7}).fill("red"). An empty list styles nothing.
+        region_style regions(std::vector<int> rs) {
+            check();
+            for (const int r : rs)
+                if (r < 0 || r >= map_.count()) throw std::out_of_range("canvas: region must be in [0, count)");
+            return region_style(this, std::move(rs));
+        }
+        // The shorthand of region(r).fill(c) that gives the item back, so that it goes on with the item: fill_mean().fill_region(4, c).
+        regions_item& fill_region(int r, const stb::color& c) {
+            region(r).fill(c);
+            return *this;
+        }
+
         // The borders `width` pixels wide (1 by default) in colour `c`, or in the canvas colour as it was when the item
         // was added: the same shape as stroke() of the shapes. Throws invalid_argument if width < 1.
         regions_item& borders(int width, const stb::color& c) {
@@ -398,10 +444,11 @@ public:
         regions_item& borders(int width = 1) { return borders(width, default_); }
         // One pixel wide, in colour `c`: borders(1, c).
         regions_item& borders(const stb::color& c) { return borders(1, c); }
-        // No borders (the start): undoes an earlier borders().
+        // No borders (the start): undoes an earlier borders(), and the borders of single regions.
         regions_item& no_borders() {
             check();
             border_.reset();
+            region_borders_.clear();
             return *this;
         }
         // Every region in the mean colour of the picture below it, as it is when the item is reached.
@@ -425,9 +472,11 @@ public:
             palette_ = std::move(palette);
             return *this;
         }
+        // No fill (the start): undoes a fill_* and the fills of single regions.
         regions_item& no_fill() {
             check();
             fill_ = fill_kind::none;
+            region_fills_.clear();
             return *this;
         }
         // How the colours mix (blend_mode::normal by default).
@@ -453,6 +502,15 @@ public:
     private:
         friend class canvas;
         enum class fill_kind { none, mean, colorize };
+        struct region_fill {
+            std::vector<int> ids;
+            stb::color c;
+        };
+        struct region_border {
+            std::vector<int> ids;
+            stb::color c;
+            int width;
+        };
         regions_item(canvas* owner, region_map map, const stb::color& c)
             : owner_(owner), map_(std::move(map)), default_(c) {}
         void check() const { owner_->check(); }
@@ -467,6 +525,8 @@ public:
         blend_mode mode_ = blend_mode::normal;
         composite_op op_ = composite_op::source_over;
         float opacity_ = 1.0f;
+        std::vector<region_fill> region_fills_;
+        std::vector<region_border> region_borders_;
     };
 
     // Copies `base` once.
@@ -605,8 +665,18 @@ private:
             const image fill = r.fill_ == regions_item::fill_kind::mean ? r.map_.mean_picture(img_) : r.map_.colorize_picture(r.palette_);
             img_.blend(fill, 0, 0, r.mode_, r.opacity_, r.op_);
         }
+        const auto chosen = [&](const std::vector<int>& ids) {
+            std::vector<std::uint8_t> flags(std::size_t(r.map_.count()), 0);
+            for (const int id : ids) flags[std::size_t(id)] = 1;
+            return flags;
+        };
+        for (const auto& f : r.region_fills_) img_.blend(r.map_.region_layer(chosen(f.ids), f.c), 0, 0, r.mode_, r.opacity_, r.op_);
         if (r.border_) {
             img_.blend(r.map_.border_layer(*r.border_, r.width_), 0, 0, r.mode_, r.opacity_, r.op_);
+        }
+        for (const auto& b : r.region_borders_) {
+            const std::vector<std::uint8_t> only = chosen(b.ids);
+            img_.blend(r.map_.border_layer(b.c, b.width, &only), 0, 0, r.mode_, r.opacity_, r.op_);
         }
     }
 
