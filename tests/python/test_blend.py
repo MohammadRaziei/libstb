@@ -114,7 +114,7 @@ def test_fill_stores_the_colour_in_the_images_format():
     assert px(solid(1, 1, 2, 0).fill((255, 0, 0, 40))) == [76, 40]
     assert px(solid(1, 1, 3, 0).fill((1, 2, 3, 40))) == [1, 2, 3]
     assert px(solid(1, 1, 4, 0).fill("#0a141e80")) == [10, 20, 30, 128]
-    assert px(solid(1, 1, 3, 0).fill(7)) == [7, 7, 7]
+    assert px(solid(1, 1, 3, 0).fill(stb.Color(7))) == [7, 7, 7]
 
 
 def test_fill_leaves_the_source_alone_and_rejects_bad_arguments():
@@ -176,7 +176,7 @@ def test_hstack_and_vstack_sizes_gaps_and_background():
 @pytest.mark.parametrize("where,rows", [("start", [0, 1]), ("center", [1, 2]), (stb.Align.END, [3, 4])])
 def test_stack_alignment(where, rows):
     tall, short = solid(1, 5, 1, 10), solid(1, 2, 1, 99)
-    r = stb.Image.hstack([tall, short], background=0, align=where)
+    r = stb.Image.hstack([tall, short], background=stb.Color(0), align=where)
     got = [y for y in range(5) if r.numpy()[y, 1, 0] == 99]
     assert got == rows
 

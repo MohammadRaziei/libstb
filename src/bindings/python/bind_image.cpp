@@ -735,7 +735,7 @@ void bind_image(nb::module_& m) {
             },
             "color"_a, "x"_a = 0, "y"_a = 0, "width"_a = nb::none(), "height"_a = nb::none(),
             "A new Image with every pixel, or the rectangle (x, y, width, height) clipped to the image,\n"
-            "overwritten with `color`: an int (gray), (r, g, b), (r, g, b, a) or a string such as \"red\" or\n"
+            "overwritten with `color`: a Color, (r, g, b), (r, g, b, a) or a string such as \"red\" or\n"
             "\"#ff8800\". No blending: the alpha is stored as is and dropped on a format without alpha; gray\n"
             "formats take the luma. width and height default to the rest of the image.")
         .def("alpha", &image::alpha, release(),
@@ -756,7 +756,7 @@ void bind_image(nb::module_& m) {
             [](nb::iterable images, int gap, nb::handle background, nb::handle where) {
                 return stack_images(images, gap, background, where, true);
             },
-            "images"_a, "gap"_a = 0, "background"_a = 0, "align"_a = "start",
+            "images"_a, "gap"_a = 0, "background"_a = stb::color::black(), "align"_a = "start",
             "Several Images side by side, `gap` pixels apart. The shorter ones sit at the \"start\" (top),\n"
             "\"center\" or \"end\" (bottom) (an Align or its name); the rest is `background` (a colour as in\n"
             "fill(), black by default). The result has colour if any input has and alpha if any has.")
@@ -765,18 +765,20 @@ void bind_image(nb::module_& m) {
             [](nb::iterable images, int gap, nb::handle background, nb::handle where) {
                 return stack_images(images, gap, background, where, false);
             },
-            "images"_a, "gap"_a = 0, "background"_a = 0, "align"_a = "start",
+            "images"_a, "gap"_a = 0, "background"_a = stb::color::black(), "align"_a = "start",
             "Several Images one above the other, `gap` pixels apart. The narrower ones sit at the \"start\"\n"
             "(left), \"center\" or \"end\" (right); otherwise like hstack().")
         .def(
             "flatten",
             [](const image& i, nb::handle background) {
-                const auto bg = colour_of<3>(background, 3, "background");
+                const stb::color c = text_colour(background);
+                const std::array<std::uint8_t, 3> bg{c.r(), c.g(), c.b()};
                 nb::gil_scoped_release unlock;
                 return i.flatten(bg);
             },
-            "background"_a = nb::make_tuple(255, 255, 255),
-            "Blend the alpha channel onto a solid colour (r, g, b; default white, or one int) and\n"
+            "background"_a = stb::color::white(),
+            "Blend the alpha channel onto a solid colour (a Color, a string such as \"white\", or (r, g, b); default\n"
+            "white; its own alpha is ignored) and\n"
             "drop it: 2 -> 1 channel, 4 -> 3. An image without alpha is copied.")
 
         // --- encoding: to_* = the bytes of a file, write_* = the same written to `path` ---

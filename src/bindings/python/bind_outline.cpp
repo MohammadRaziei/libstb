@@ -367,7 +367,7 @@ void bind_outline(nb::module_& m) {
             },
             nb::name("fill_outline"), nb::scope(nb::type<stb::image>()), nb::is_method(), "outline"_a, "color"_a, nb::kw_only(),
             "rule"_a = "non_zero", "matrix"_a = nb::none(), "blend"_a = "normal", "opacity"_a = 1.0f, "composite"_a = "source_over",
-            "A copy of this Image with the inside of `outline` filled with `color` (an int, (r, g, b), (r, g, b, a) or a \n"
+            "A copy of this Image with the inside of `outline` filled with `color` (a Color, (r, g, b), (r, g, b, a) or a \n"
             "string such as \"red\"), anti-aliased and blended like Image.blend. `rule` is \"non_zero\" or \"even_odd\"; \n"
             "`matrix` (a Matrix) moves the outline to pixel positions; `blend` is a BlendMode or its name; `opacity` \n"
             "(0..1) scales the colour's alpha; `composite` is a CompositeOp or its name (\"source_over\", the usual \"over\", by \n"

@@ -1,5 +1,7 @@
 #include <nanobind/stl/string.h>
 
+#include <cctype>
+#include <map>
 #include <string>
 
 #include "binding.hpp"
@@ -8,17 +10,28 @@
 
 // The bridge from stb::logging to Python's `logging`.
 //
-// A callback_handler on the "libstb" logger hands every record (the whole libstb.* tree propagates to
-// it) to logging.getLogger(record.name).log(levelno, message). Levels are numerically the same in both
-// worlds, and the dotted names ("libstb.simd") become the same hierarchy in Python, so there is nothing
-// to translate. Filtering belongs to Python: while the bridge is installed the C++ logger is opened to
-// debug (unless LIBSTB_LOG is set: an explicit choice of the user is kept), and the Python logger's
-// level decides what is shown.
+// A callback_handler on a logger (by default "libstb") hands every record of its tree (the whole libstb.* tree
+// propagates to it) to logging.getLogger(record.name).log(levelno, message). Levels are numerically the same in
+// both worlds, and the dotted names ("libstb.simd") become the same hierarchy in Python, so there is nothing to
+// translate. Filtering belongs to Python: while a bridge is installed the C++ logger is opened to debug (unless
+// its environment variable is set, LIBSTB_LOG for "libstb": an explicit choice of the user is kept), and the
+// Python logger's level decides what is shown. A library built on libstb (novasvg) bridges its own tree with
+// logging_bridge(True, "novasvg").
 
 namespace {
 
-stb::logging::callback_handler* g_bridge = nullptr;                     // owned by the "libstb" logger
-stb::logging::level g_previous_level = stb::logging::level::notset;     // the logger's level before install
+struct bridge {
+    stb::logging::callback_handler* handler;  // owned by the logger
+    stb::logging::level previous_level;       // the logger's level before install
+};
+std::map<std::string, bridge> g_bridges;  // logger name -> its bridge
+
+// "libstb" -> LIBSTB_LOG, "novasvg" -> NOVASVG_LOG, "my.lib" -> MY_LIB_LOG.
+std::string env_name(const std::string& logger) {
+    std::string out;
+    for (char ch : logger) out += std::isalnum(static_cast<unsigned char>(ch)) ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch))) : '_';
+    return out + "_LOG";
+}
 
 // What a record needs from Python, made once. Python's own loggers are looked up once per name and kept,
 // and a record is built into Python strings only when that logger is enabled for it: when Python's level
@@ -56,26 +69,34 @@ void forward(const stb::logging::record& r) {
     }
 }
 
-void set_bridge(bool enabled) {
-    stb::logging::logger& lib = stb::logging::get_logger("libstb");
-    if (enabled == (g_bridge != nullptr)) return;
+void set_bridge(bool enabled, const std::string& name) {
+    stb::logging::logger& lg = stb::logging::get_logger(name);
+    const auto it = g_bridges.find(name);
+    if (enabled == (it != g_bridges.end())) return;
+    const bool keep_level = !stb::env(env_name(name).c_str()).empty();
     if (enabled) {
-        g_previous_level = lib.get_level();
-        g_bridge = &lib.add_handler(stb::logging::callback_handler(forward));
-        if (stb::env("LIBSTB_LOG").empty()) lib.set_level(stb::logging::level::debug);
+        const stb::logging::level previous = lg.get_level();
+        g_bridges[name] = {&lg.add_handler(stb::logging::callback_handler(forward)), previous};
+        if (!keep_level) lg.set_level(stb::logging::level::debug);
     } else {
-        lib.remove_handler(*g_bridge);
-        g_bridge = nullptr;
-        if (stb::env("LIBSTB_LOG").empty()) lib.set_level(g_previous_level);
+        lg.remove_handler(*it->second.handler);
+        if (!keep_level) lg.set_level(it->second.previous_level);
+        g_bridges.erase(it);
     }
+}
+
+void remove_all_bridges() {
+    while (!g_bridges.empty()) set_bridge(false, g_bridges.begin()->first);
 }
 
 }  // namespace
 
 void bind_logging(nb::module_& m) {
-    m.def("logging_bridge", &set_bridge, nb::arg("enabled"),
-          "Send libstb's log records to Python's `logging` (True, the state after `import libstb`) or\n"
-          "stop doing so (False: libstb goes back to its own output, LIBSTB_LOG and stderr).");
+    m.def("logging_bridge", &set_bridge, nb::arg("enabled"), nb::arg("name") = "libstb",
+          "Send the log records of the C++ logger `name` and everything below it to Python's `logging`, under\n"
+          "the same names (True: the state of \"libstb\" after `import libstb`), or stop doing so (False: the\n"
+          "logger goes back to its own output, the environment variable NAME_LOG and stderr). A library built\n"
+          "on libstb calls it for its own tree: logging_bridge(True, \"novasvg\").");
 
     // Private: lets the tests emit a record through the C++ side of the bridge.
     m.def("_log", [](const std::string& name, int level, const std::string& message) {
@@ -83,12 +104,12 @@ void bind_logging(nb::module_& m) {
     });
 
     g_state = new bridge_state{nb::module_::import_("logging").attr("getLogger"), nb::dict()};
-    set_bridge(true);
+    set_bridge(true, "libstb");
 
     // At interpreter exit: stop the bridge, then release the Python objects it holds (they would
     // otherwise stay referenced for ever). Runs with the GIL, before finalization starts.
     m.def("_bridge_atexit", [] {
-        set_bridge(false);
+        remove_all_bridges();
         delete g_state;
         g_state = nullptr;
     });

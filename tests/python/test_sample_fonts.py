@@ -209,7 +209,7 @@ def white(w=420, h=110):
 def test_draw_text_puts_ink_where_the_measure_says(font, text):
     size = 36
     box = font.measure(text, size)
-    out = white().draw_text(text, font, size, 10, 10, color=0)
+    out = white().draw_text(text, font, size, 10, 10, color=stb.Color(0))
     a = out.numpy()[..., 0]
     ys, xs = np.where(a < 255)
     assert ys.size > 100
@@ -222,11 +222,11 @@ def test_a_vector_text_drawn_from_shape_and_outline_is_the_text_draw_text_draws(
     d = font.design_metrics
     size, text = 40.0, "Hello, AV kerning"
     scale = size / (d.ascent - d.descent)
-    ref = white(400, 90).draw_text(text, font, size, 10, 10, color=0)
+    ref = white(400, 90).draw_text(text, font, size, 10, 10, color=stb.Color(0))
     img, pen = white(400, 90), 0.0
     for g in font.shape(text):
         m = stb.Matrix().translate(10 + pen * scale, 10 + d.ascent * scale).scale(scale, -scale)
-        img = img.fill_outline(stb.Outline(font.outline(g.glyph)), 0, matrix=m)
+        img = img.fill_outline(stb.Outline(font.outline(g.glyph)), stb.Color(0), matrix=m)
         pen += g.x_advance
     diff = np.abs(img.numpy().astype(int) - ref.numpy().astype(int))
     assert diff.mean() < 3.0                                              # measured 1.5: whole-pixel glyph positions

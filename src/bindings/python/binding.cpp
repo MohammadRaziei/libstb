@@ -24,6 +24,7 @@ NB_MODULE(libstb_py, m) {
         }
     });
 
+    bind_color(m);  // first: the others take colours (text_colour)
     bind_resizer(m);
     bind_image(m);
     bind_filter(m);

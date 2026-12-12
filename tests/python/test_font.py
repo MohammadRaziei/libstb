@@ -234,7 +234,7 @@ def test_draw_text_paints_the_glyph_where_asked(font):
 
 def test_draw_text_color_forms_and_alpha(font):
     black = stb.Image(np.zeros((100, 100, 3), np.uint8))
-    assert black.draw_text("A", font, 100, color=200).numpy()[10, 10].tolist() == [200, 200, 200]
+    assert black.draw_text("A", font, 100, color=stb.Color(200)).numpy()[10, 10].tolist() == [200, 200, 200]
     assert black.draw_text("A", font, 100).numpy()[10, 10].tolist() == [0, 0, 0]  # default: black
     half = black.draw_text("A", font, 100, color=(200, 200, 200, 128))
     assert half.numpy()[10, 10].tolist() == [100, 100, 100]
@@ -918,7 +918,7 @@ def draw_vector_text(img, font, text, size, x, baseline, **kw):
     for g in font.shape(text):
         if g.glyph:
             m = stb.Matrix.translation(x + (pen + g.x_offset) * s, baseline).scale(s, -s)
-            img = img.fill_outline(stb.Outline(font.outline(g.glyph)), kw.get("color", 0), matrix=m)
+            img = img.fill_outline(stb.Outline(font.outline(g.glyph)), kw.get("color", stb.Color(0)), matrix=m)
         pen += g.x_advance
     return img
 

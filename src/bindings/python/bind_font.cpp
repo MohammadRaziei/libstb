@@ -372,7 +372,7 @@ void bind_font(nb::module_& m) {
         .def(
             "color", [](text_item& t, nb::handle c) -> text_item& { return t.color(text_colour(c)); },
             "color"_a, keep,
-            "Colour for this text: an int (gray), (r, g, b), (r, g, b, a) or a string such as "
+            "Colour for this text: a Color, (r, g, b), (r, g, b, a) or a string such as "
             "\"red\" or \"#ff8800\".")
         .def(
             "align",
@@ -630,13 +630,13 @@ void bind_font(nb::module_& m) {
             },
             nb::name("draw_text"), nb::scope(nb::type<stb::image>()), nb::is_method(), "text"_a, "font"_a,
             "pixel_height"_a, "x"_a = 0, "y"_a = 0, nb::kw_only(),
-            "color"_a = 0, "align"_a = "left",
+            "color"_a = stb::color(0, 0, 0), "align"_a = "left",
             "A copy of this Image with `text` drawn on it (multi-line, UTF-8).\n\n"
             "(x, y) is where the text's layout box starts (its top-left corner). With "
             "``align=\"center\"`` or ``\"right\"``, x is instead the horizontal centre or right edge of "
             "every line, so ``img.draw_text(\"a\\nlonger line\", font, 32, 200, 10, align=\"center\")`` "
             "centres both lines on x = 200. Text that hangs over the edges is clipped.\n\n"
-            "`color` is an int (gray), (r, g, b), (r, g, b, a) or a string such as \"red\" or "
+            "`color` is a Color, (r, g, b), (r, g, b, a) or a string such as \"red\" or "
             "\"#ff8800\" (parsed like stb::color does); the alpha scales the glyph coverage, so a < 255 "
             "gives translucent text. The result has this Image's channel count; on an image with "
             "alpha the text is blended with the usual \"over\" operator.\n\n"

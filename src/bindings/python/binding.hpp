@@ -56,20 +56,24 @@ inline std::array<std::uint8_t, N> colour_of(nb::handle obj, std::size_t n, cons
     return out;
 }
 
-// A colour: an int (gray), (r, g, b), (r, g, b, a) (a missing alpha is 255), or a string
-// stb::color parses ("red", "#ff8800", "#f80", "ff8800").
+// A colour argument: a libstb.Color, a string stb::color parses ("red", "#ff8800", "#f80", "rgb(...)"), or a
+// tuple / list (r, g, b) or (r, g, b, a) (a missing alpha is 255). An int is not a colour (what gray would it
+// be, or is it 0xRRGGBBAA?): Color(77) says it.
 inline stb::color text_colour(nb::handle obj) {
+    stb::color c;
+    if (nb::try_cast<stb::color>(obj, c, /*convert=*/false)) return c;
     if (nb::isinstance<nb::str>(obj)) return stb::color(nb::cast<std::string>(obj));
-    if (PyLong_Check(obj.ptr())) {
-        const std::uint8_t v = byte_of(obj);
-        return stb::color(v, v, v);
+    if (PyTuple_Check(obj.ptr()) || PyList_Check(obj.ptr())) {
+        if (nb::len(obj) == 4) {
+            const auto v = colour_of<4>(obj, 4, "color");
+            return stb::color(v[0], v[1], v[2], v[3]);
+        }
+        const auto v = colour_of<3>(obj, 3, "color");
+        return stb::color(v[0], v[1], v[2]);
     }
-    if (nb::len(nb::cast<nb::sequence>(obj)) == 4) {
-        const auto c = colour_of<4>(obj, 4, "color");
-        return stb::color(c[0], c[1], c[2], c[3]);
-    }
-    const auto c = colour_of<3>(obj, 3, "color");
-    return stb::color(c[0], c[1], c[2]);
+    if (PyLong_Check(obj.ptr()))
+        throw nb::type_error("a colour is not an int: use Color(gray), a string such as \"red\", or (r, g, b[, a])");
+    throw nb::type_error("a colour is a Color, a string such as \"red\" or \"#ff8800\", or (r, g, b[, a])");
 }
 
 // An enum argument given as the enum or by its lower-case name ("multiply", "center").
@@ -107,3 +111,4 @@ void bind_font(nb::module_& m);
 void bind_outline(nb::module_& m);
 void bind_zlib(nb::module_& m);
 void bind_logging(nb::module_& m);
+void bind_color(nb::module_& m);

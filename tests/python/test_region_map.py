@@ -258,7 +258,7 @@ def test_a_region_can_be_filled_on_its_own_and_fill_region_goes_on_with_the_item
     c = stb.Canvas(pic)
     item = c.add_regions(regions)
     assert item.fill_region(0, "red") is item  # the item, so that it goes on
-    item.fill_region(2, (0, 0, 255)).fill_region(1, 77)  # a number is a gray level for a fill
+    item.fill_region(2, (0, 0, 255)).fill_region(1, stb.Color(77))  # a gray level is a Color(gray)
     assert strip(c.finish().numpy()) == [RED, RED, [77] * 3, [77] * 3, BLUE, BLUE]
 
 

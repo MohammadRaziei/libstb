@@ -197,7 +197,7 @@ def test_flatten_matches_compositing_onto_a_solid_background():
 def test_flatten_defaults_to_white_and_handles_gray_alpha_and_no_alpha():
     img = stb.Image(np.array([[(10, 20, 30, 0)]], np.uint8))
     assert img.flatten().numpy()[0, 0].tolist() == [255, 255, 255]
-    ga = stb.Image(np.array([[(100, 0)]], np.uint8)).flatten(200)
+    ga = stb.Image(np.array([[(100, 0)]], np.uint8)).flatten(stb.Color(200))
     assert ga.channels == 1 and ga.numpy()[0, 0, 0] == 200
     rgb = rand(3, 3, 3)
     out = stb.Image(rgb.copy()).flatten()
