@@ -5,6 +5,8 @@ title: Regions
 
 import Differ from '@site/src/components/Differ';
 import Compare from '@site/src/components/Compare';
+import Lang from '@site/src/components/Lang';
+import Only from '@site/src/components/Only';
 
 A `RegionMap` (`stb::region_map` in C++) is a label for every pixel: the region the pixel is in, a number from 0 to `count - 1`. A region is whatever carries a label, so it need not be one piece. Segmentations give one ([superpixels](superpixels) today, and the pieces of [connected components](components) can be turned into one), and you can build one from any array of labels. What follows works on every map. It has:
 
@@ -18,17 +20,28 @@ A map is drawn on a [`Canvas`](#on-a-canvas), together with the texts, the shape
 
 The borders are a line between the regions, in the color and the width you give to `borders` of the canvas item:
 
+<Lang>
+
+<Only lang="cpp">
+
 ```cpp
 stb::canvas c(img);
 c.add_regions(regions).borders(3, stb::color(0, 255, 160));
 const stb::image pic = c.finish();
 ```
 
+</Only>
+<Only lang="python">
+
 ```python
 c = stb.Canvas(img)
 c.add_regions(regions).borders(3, (0, 255, 160))
 pic = c.finish()
 ```
+
+</Only>
+
+</Lang>
 
 `width` is the width of the line in pixels, 1 or more. With 1 a pixel is on the border when its right or lower neighbor is in another region, so the line lies on the left or upper side of the edge. With more, that line is grown by a disk of that diameter: the border is centred on the edge (for an odd width the extra pixel is on the left or upper side) and its ends are round. The alpha of the color blends the line into the picture.
 
@@ -47,6 +60,10 @@ The pieces `connected_components` found are a map too: `stb::region_map(stb::con
 
 A `Canvas` draws the regions together with texts, shapes and images, in the order you add them, and it is the only way to draw a map. `add_regions(regions)` adds an item that starts with no borders and no fill, so it draws nothing until you ask: `borders(...)` for the line, `fill_mean()` or `fill_colorize()` for the fill. The fill is drawn first and the borders on top; `blend`, `composite` and `opacity` are the settings of both.
 
+<Lang>
+
+<Only lang="cpp">
+
 ```cpp
 stb::canvas c(photo);
 c.add_regions(regions).fill_mean().opacity(0.5f);   // every region in the mean color of the picture below it
@@ -54,6 +71,9 @@ c.add_regions(regions).borders(3, "red");           // the borders on top
 c.add_text("Region 3", x, y);
 stb::image out = c.finish();
 ```
+
+</Only>
+<Only lang="python">
 
 ```python
 c = stb.Canvas(photo)
@@ -63,11 +83,19 @@ c.add_text("Region 3", x, y)
 out = c.finish()
 ```
 
+</Only>
+
+</Lang>
+
 `borders(width, color)` sets the line (the width is 1 and the color the canvas color if left out; the same shape as `stroke(width, color)` of the shapes; `borders(color)`, with only a color, is `borders(1, color)`; in Python a number is never a color there, not even as a gray level, so that it cannot be taken for the width), `no_borders()` takes it away again, `fill_mean()`, `fill_colorize()` or `fill_colorize(palette)` and `no_fill()` set the fill. The mean is the one of the picture as it is when the item is reached, so an earlier item shows through. The canvas keeps its own copy of the map, which must have the size of the picture.
 
 ### Who touches whom
 
 Two regions touch when a pixel of one has a pixel of the other at its right or below it (the sides the borders are drawn on, so a corner is not enough). `neighbors(r)` lists the regions that touch region `r`, from the lowest number up, and `adjacency` gives every pair that touches, once, as `a < b` and the `length` of their common border (the number of pairs of side-by-side pixels along it), by `(a, b)`. Both are found once, when the map is made. A region with no pixel touches nothing, and `neighbors(r)` throws `out_of_range` (`IndexError` in Python) unless `0 <= r < count`.
+
+<Lang>
+
+<Only lang="cpp">
 
 ```cpp
 for (int r : regions.neighbors(4)) std::cout << r << "\n";           // the regions that touch region 4
@@ -75,6 +103,9 @@ for (const stb::region_edge& e : regions.adjacency())              // the graph:
     std::cout << e.a << " - " << e.b << ": " << e.length << "\n";
 c.add_regions(regions).regions(regions.neighbors(4)).fill("red");  // and drawn: a list of regions styled together
 ```
+
+</Only>
+<Only lang="python">
 
 ```python
 for r in regions.neighbors(4):                                     # the regions that touch region 4
@@ -84,9 +115,17 @@ for a, b, length in regions.adjacency:                             # the graph: 
 c.add_regions(regions).regions(regions.neighbors(4)).fill("red")   # and drawn: a list of regions styled together
 ```
 
+</Only>
+
+</Lang>
+
 ### One region on its own
 
 `region(r)` styles a single region of the item and `regions(list)` several with the same style: `fill(color)` paints them, `borders(width, color)` draws the lines around them (every edge that has one of them on a side, shared edges included). The style goes on with itself, and `region()` / `regions()` move it to other regions of the same item. `fill_region(r, color)` is the shorthand of `region(r).fill(color)` that gives the item back, so that it goes on with the item (`fill_mean().fill_region(4, color)`).
+
+<Lang>
+
+<Only lang="cpp">
 
 ```cpp
 stb::canvas c(photo);
@@ -95,12 +134,19 @@ c.add_regions(regions).regions({7, 9}).borders("yellow");   // the lines around 
 stb::image out = c.finish();
 ```
 
+</Only>
+<Only lang="python">
+
 ```python
 c = stb.Canvas(photo)
 c.add_regions(regions).fill_mean().region(4).fill((255, 0, 0, 160)).borders(2, "white")
 c.add_regions(regions).regions([7, 9]).borders("yellow")
 out = c.finish()
 ```
+
+</Only>
+
+</Lang>
 
 The drawing order of an item is: the fill of every region, the fills of single regions, the borders, the borders of single regions, each in the order they were asked for (the last fill of a region is on top). `no_fill()` and `no_borders()` undo the single ones too, `opacity`, `blend` and `composite` of the item are those of all of them, and a region outside `0 <= r < count` throws `out_of_range` (`IndexError` in Python). The colors are those of everywhere, with the one exception of `borders`: in Python a number is never its color. An empty list styles nothing.
 

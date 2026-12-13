@@ -28,6 +28,8 @@ Install libstb for your language (see [Install](../install.mdx)). The tutorial r
 
 The regions are found on a picture of any size. The time grows with the number of pixels, so the tutorial shrinks the photograph to fit in a 256 by 256 box with `thumbnail`: it keeps the proportions, and it never makes a picture larger.
 
+<Lang>
+
 <Only lang="python">
 
 ```python
@@ -55,6 +57,8 @@ img.write("out/input.png");
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 picture: 215 x 256
 ```
@@ -64,6 +68,8 @@ picture: 215 x 256
 ## Step 2. Cut it into regions
 
 One call cuts the picture. `count` is the number of regions you want, and what you get is about that many: the method may join two small ones or split a large one.
+
+<Lang>
 
 <Only lang="python">
 
@@ -86,6 +92,8 @@ stb::print("the labels: (", regions.labels().height(), ", ", regions.labels().wi
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 regions: 139
 the region of the top-left pixel: 0
@@ -104,6 +112,8 @@ A region map is data and not a picture. To see it, it is drawn on a canvas, and 
 A `Canvas` is a copy of a picture on which things are drawn: texts, shapes, images, and the regions of a map. `add_regions(regions)` adds the regions as an item and gives it back, and the methods of that item say what to draw. `finish()` gives the picture and the canvas is done: for another picture, make another canvas. A new item draws nothing until you ask for something, so the first thing to ask for is the borders.
 
 ### The default
+
+<Lang>
 
 <Only lang="python">
 
@@ -126,6 +136,8 @@ canvas.finish().write("out/borders_default.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[{ src: 'img/examples/superpixels/borders_default.png', label: 'borders(): one pixel, black' }]} />
 
 A border is a line between two regions. With no argument it is one pixel wide and in the color of the canvas, which is black until you change it. The edge of the picture is not a border, since there is no region on the other side of it.
@@ -133,6 +145,8 @@ A border is a line between two regions. With no argument it is one pixel wide an
 ### Change the color
 
 The color is the second argument, or the only one. It is read as everywhere in libstb: a CSS name such as `"red"`, `"skyblue"` or `"white"`, a hex string `"#rrggbb"` (or `"#rrggbbaa"`), or <Only lang="python">a tuple `(r, g, b)` or `(r, g, b, a)` of numbers from 0 to 255</Only><Only lang="cpp">a `stb::color(r, g, b)` or `stb::color(r, g, b, a)` of numbers from 0 to 255</Only>. The fourth number is the alpha: 255 hides what is under the line, 0 shows it all, and 128 is half way.
+
+<Lang>
 
 <Only lang="python">
 
@@ -175,6 +189,8 @@ canvas.finish().write("out/borders_translucent.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[
   { src: 'img/examples/superpixels/borders.png', label: '"red"' },
   { src: 'img/examples/superpixels/borders_hex.png', label: '"#00ffa0"' },
@@ -186,6 +202,8 @@ To draw everything that follows in another color, set it once on the canvas, `ca
 ### Change the width
 
 The width is the first argument, in pixels, and it is a whole number from 1. The line is centred on the edge between two regions, and a wide line has round ends.
+
+<Lang>
 
 <Only lang="python">
 
@@ -218,6 +236,8 @@ canvas.finish().write("out/borders_width_6.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[
   { src: 'img/examples/superpixels/borders.png', label: 'width 1 (the default)' },
   { src: 'img/examples/superpixels/thick_borders.png', label: 'width 3' },
@@ -247,6 +267,8 @@ The same item can also paint the regions. The fill is drawn first and the border
 ### The mean color
 
 `fill_mean()` paints every region in the mean color of the picture below it. A picture of 215 by 256 pixels becomes 139 flat colors, and it is still easy to see what it is: that is why superpixels are a good first step before anything that has to look at every pixel.
+
+<Lang>
 
 <Only lang="python">
 
@@ -279,6 +301,8 @@ canvas.finish().write("out/mean_color_borders.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[
   { src: 'img/examples/superpixels/mean_color.png', label: 'fill_mean()' },
   { src: 'img/examples/superpixels/mean_color_borders.png', label: 'fill_mean().borders(1, "white")' },
@@ -287,6 +311,8 @@ canvas.finish().write("out/mean_color_borders.png")
 ### A color for every region
 
 `fill_colorize()` gives every region a color of its own, whatever the picture is. It is for looking at the map itself: you see where the regions are, how large and how regular. The colors go round the hue circle by the golden angle, so that two regions with close numbers do not look alike, and the same map always gives the same picture. With your own palette, region `r` gets `palette[r % len(palette)]`.
+
+<Lang>
 
 <Only lang="python">
 
@@ -319,6 +345,8 @@ canvas.finish().write("out/palette.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[
   { src: 'img/examples/superpixels/colorized.png', label: 'fill_colorize()' },
   { src: 'img/examples/superpixels/palette.png', label: 'fill_colorize(palette of 5)' },
@@ -327,6 +355,8 @@ canvas.finish().write("out/palette.png")
 ### See-through
 
 `opacity()` is a setting of the whole item, from 0 to 1. At 0.45 the colors are laid over the picture and both can be seen: a quick way to check that the regions follow the objects.
+
+<Lang>
 
 <Only lang="python">
 
@@ -349,6 +379,8 @@ canvas.finish().write("out/colorized_overlay.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[{ src: 'img/examples/superpixels/colorized_overlay.png', label: 'fill_colorize().opacity(0.45)' }]} />
 
 ## Step 5. Look at one region
@@ -356,6 +388,8 @@ canvas.finish().write("out/colorized_overlay.png")
 ### What it is made of
 
 `stats` has one entry for every region: its area in pixels, its bounding box (`x`, `y`, `width`, `height`) and its centroid (`cx`, `cy`). Entry `r` is region `r`. Here it finds the largest region, and `mask(region)` is a gray picture that is 255 inside one region and 0 outside.
+
+<Lang>
 
 <Only lang="python">
 
@@ -380,6 +414,8 @@ regions.mask(largest).write("out/largest.png");
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 the largest region is 32: 859 pixels, box 95,47 32x36
 ```
@@ -390,6 +426,8 @@ the largest region is 32: 859 pixels, box 95,47 32x36
 ### Show it on the picture
 
 `region(r)` styles one region on its own, and `regions([r, s, ...])` several with the same style (both are methods of the item). `fill(color)` paints them and `borders(width, color)` draws the lines around them, every edge that has one of them on a side. They are drawn after the fill and the borders of the whole item, so they stand out.
+
+<Lang>
 
 <Only lang="python">
 
@@ -412,6 +450,8 @@ canvas.finish().write("out/largest_highlight.png")
 
 </Only>
 
+</Lang>
+
 <Compare size={215} items={[
   { src: 'img/examples/superpixels/largest.png', label: 'mask(largest)' },
   { src: 'img/examples/superpixels/largest_highlight.png', label: 'region(largest).fill(...).borders(...)' },
@@ -420,6 +460,8 @@ canvas.finish().write("out/largest_highlight.png")
 ### The region under a pixel
 
 `region_of(x, y)` is the way from a pixel, a click for example, to a region, and from there to everything above. `fill_region(r, color)` is the shorthand of `region(r).fill(color)` that gives the item back, so the call goes on with the item and not with the style: here the borders of the whole map are asked for first, and the region is filled after.
+
+<Lang>
 
 <Only lang="python">
 
@@ -446,6 +488,8 @@ stb::print("the region of pixel (180, 110): ", window, ", ", stats[std::size_t(w
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 the region of pixel (180, 110): 65, 522 pixels
 ```
@@ -455,6 +499,8 @@ the region of pixel (180, 110): 65, 522 pixels
 ### Who touches it
 
 Two regions touch when a pixel of one has a pixel of the other at its right or below it, the same sides the borders are drawn on, so regions that only meet at a corner do not touch. `neighbors(r)` lists the regions that touch region `r`, from the lowest number up, and `regions()` styles all of them at once: here the neighbors of the window in blue and the window itself in red.
+
+<Lang>
 
 <Only lang="python">
 
@@ -483,6 +529,8 @@ stb::print("the region ", window, " touches ", touching.size(), " regions: [", t
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 the region 65 touches 7 regions: [46, 62, 64, 68, 74, 75, 77]
 ```
@@ -492,6 +540,8 @@ the region 65 touches 7 regions: [46, 62, 64, 68, 74, 75, 77]
 ### The graph of the regions
 
 `adjacency` gives every pair of regions that touch, once, as `a`, `b` (with `a < b`) and `length`: how long their common border is, as the number of pairs of side-by-side pixels along it. That is the graph of the regions, what a step that merges regions, cuts a graph or labels the regions with their neighbors in mind starts from. Here it finds the pair that shares the longest border.
+
+<Lang>
 
 <Only lang="python">
 
@@ -512,6 +562,8 @@ stb::print(edges.size(), " pairs of regions touch, the longest border is between
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 372 pairs of regions touch, the longest border is between 52 and 56: 73 pixels
 ```
@@ -527,6 +579,8 @@ Everything above used the default method, SLICO. The method is one more argument
 - **slic** is k-means on color and position, with one compactness for every region.
 - **snic** is one pass over the picture, with no iterations.
 - **sicle** starts from many more seeds than regions and drops the least relevant ones, run after run. It follows edges closely and gives exactly `count` regions.
+
+<Lang>
 
 <Only lang="python">
 
@@ -564,6 +618,8 @@ for (const auto& [name, method] : methods) {
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 slico: 139 regions
 slic: 163 regions
@@ -583,6 +639,8 @@ The numbers differ because the methods count in different ways, and only `sicle`
 ### How square the regions are: `compactness`
 
 `compactness` says how much position counts against color, in CIELAB units: 10 is usual and 1 to 40 is the useful range. A higher value gives squarer regions, a lower one follows the edges more closely. `slico`, `slic` and `snic` use it, and `sicle` does not. Here it is changed with SLIC.
+
+<Lang>
 
 <Only lang="python">
 
@@ -610,6 +668,8 @@ for (const int compactness : {1, 10, 30}) {
 
 </Only>
 
+</Lang>
+
 ```text title="Output"
 slic with compactness 1: 179 regions
 slic with compactness 10: 163 regions
@@ -625,6 +685,8 @@ slic with compactness 30: 143 regions
 At 1 the regions follow the clouds and the leaves and have ragged shapes; at 30 they are almost a grid. Here the number of regions also goes down as the regions get squarer.
 
 ### How many regions: `count`
+
+<Lang>
 
 <Only lang="python">
 
@@ -651,6 +713,8 @@ for (const int count : {50, 150, 400}) {
 ```
 
 </Only>
+
+</Lang>
 
 ```text title="Output"
 count 50: 45 regions

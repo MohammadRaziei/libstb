@@ -14,10 +14,39 @@ const data = snippets as unknown as Record<string, Topic>;
 // what the Python example printed when the site was built (scripts/prepare.py figures); the C++ example prints the same text
 const printed = outputs as unknown as Record<string, string>;
 
-// The code of one example in the language chosen in the navbar. The code comes from examples/<name>/<lang>/<file>.<ext>
-// (`file` defaults to `main`); the file name above it links to that file on GitHub.
-export default function Lang({name, file = 'main'}: {name: string; file?: string}) {
+// Code in the language chosen in the navbar, under the tabs of the languages (the tab you choose is the language of the whole page).
+// Two ways to use it:
+//   <Lang name="superpixels" />   the example of that name: its code comes from examples/<n>/<lang>/<file>.<ext> (`file` defaults to
+//                                 `main`), with the file name above it linking to that file on GitHub, and what it printed below
+//   <Lang> ... </Lang>            code you write in the page, once for each language, each in <Only lang="python"> or <Only lang="cpp">:
+//                                 the tabs are the same, and the children are shown as they are
+export default function Lang({name, file = 'main', children}: {name?: string; file?: string; children?: React.ReactNode}) {
   const {lang, setLang} = useLang();
+  const tabs = (
+    <div className={styles.tabs} role="tablist" aria-label="Language">
+      {languages.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          role="tab"
+          aria-selected={lang === l.id}
+          className={styles.tab}
+          onClick={() => setLang(l.id)}>
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (name === undefined) {
+    return (
+      <div className={styles.box}>
+        <div className={styles.bar}>{tabs}</div>
+        {children}
+      </div>
+    );
+  }
+
   const entry = data[name]?.files?.[file]?.[lang];
   const known = languages.find((l) => l.id === lang);
 
@@ -32,19 +61,7 @@ export default function Lang({name, file = 'main'}: {name: string; file?: string
   return (
     <div className={styles.box}>
       <div className={styles.bar}>
-        <div className={styles.tabs} role="tablist" aria-label="Language">
-          {languages.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              role="tab"
-              aria-selected={lang === l.id}
-              className={styles.tab}
-              onClick={() => setLang(l.id)}>
-              {l.label}
-            </button>
-          ))}
-        </div>
+        {tabs}
         {entry && (
           <a className={styles.file} href={entry.url} target="_blank" rel="noopener noreferrer">
             {entry.path.replace(/^examples\//, '')}
