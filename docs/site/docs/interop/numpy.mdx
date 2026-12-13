@@ -1,12 +1,18 @@
 ---
 id: numpy
 title: NumPy
+hide_table_of_contents: true
 ---
 
 import Lang from '@site/src/components/Lang';
 import Compare from '@site/src/components/Compare';
+import Only from '@site/src/components/Only';
 
-The Python package has no NumPy dependency, and works without it. With NumPy installed (`pip install "libstb[numpy]"`), an `Image` and an array can be the same memory, and a set of functions takes and returns arrays: `imread`, `imwrite`, `imresize`, and every [filter](../processing/filters.mdx) and [tone](../processing/tone.mdx) function. This page is only for Python. In C++, an image's pixels are `img.data()`, and `stb::image::wrap` builds an image around pixels you already hold.
+<Only lang="cpp">NumPy is a Python package, so this page is only for Python. In C++, an image's pixels are `img.data()`, and `stb::image::wrap` builds an image around pixels you already hold.</Only>
+
+<Only lang="python">
+
+The Python package has no NumPy dependency, and works without it. With NumPy installed (`pip install "libstb[numpy]"`), an `Image` and an array can be the same memory, and a set of functions takes and returns arrays: `imread`, `imwrite`, `imresize`, and every [filter](../processing/filters.mdx) and [tone](../processing/tone.mdx) function.
 
 <Lang name="numpy" />
 
@@ -34,3 +40,5 @@ Without NumPy, `memoryview(img)` is a zero-copy three-dimensional view, `img.tob
 - `img.numpy()` is a writable view of the pixels, shape `(H, W, C)`.
 - `stb.imread(path, **options)`, `stb.imwrite(path, array, **options)`, `stb.imresize(array, width, height)`.
 - `img.copy()` is an independent image.
+
+</Only>

@@ -1,12 +1,18 @@
 ---
 id: dlpack
 title: DLPack
+hide_table_of_contents: true
 ---
 
 import Lang from '@site/src/components/Lang';
 import Compare from '@site/src/components/Compare';
+import Only from '@site/src/components/Only';
 
-DLPack is the standard way for array libraries to hand a block of memory to each other without copying it: NumPy, PyTorch, JAX and CuPy all speak it. An `Image` is a DLPack object, so `numpy.from_dlpack(img)`, `torch.from_dlpack(img)` and `jax.numpy.from_dlpack(img)` give you the pixels directly. This page is only for Python.
+<Only lang="cpp">DLPack is how Python array libraries exchange memory, so this page is only for Python. Switch to Python in the top bar.</Only>
+
+<Only lang="python">
+
+DLPack is the standard way for array libraries to hand a block of memory to each other without copying it: NumPy, PyTorch, JAX and CuPy all speak it. An `Image` is a DLPack object, so `numpy.from_dlpack(img)`, `torch.from_dlpack(img)` and `jax.numpy.from_dlpack(img)` give you the pixels directly.
 
 <Lang name="dlpack" />
 
@@ -32,3 +38,5 @@ The view and the image are the same memory, so a change on one side is seen on t
 
 - `numpy.from_dlpack(img)`, `torch.from_dlpack(img)`, `jax.numpy.from_dlpack(img)`, `cupy.from_dlpack(img)`.
 - `stb.Image.from_dlpack(obj)`.
+
+</Only>

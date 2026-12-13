@@ -1,12 +1,18 @@
 ---
 id: pillow
 title: Pillow
+hide_table_of_contents: true
 ---
 
 import Lang from '@site/src/components/Lang';
 import Compare from '@site/src/components/Compare';
+import Only from '@site/src/components/Only';
 
-Pillow has more formats, a drawing module, and a large toolbox of its own. libstb decodes, resizes and encodes faster ([benchmarks](../benchmarks/overview.mdx)). The two can be used together, and a picture can pass between them in one call. Install the bridge with `pip install "libstb[pillow]"`. Pillow is imported only when you call it.
+<Only lang="cpp">Pillow is a Python package, so this page is only for Python. Switch to Python in the top bar.</Only>
+
+<Only lang="python">
+
+Pillow has more formats, a drawing module, and a large toolbox of its own. libstb decodes, resizes and encodes faster ([benchmarks](../benchmarks/overview.mdx)). This page is about using the two together: a picture passes between them in one call. Install the bridge with `pip install "libstb[pillow]"`. Pillow is imported only when you call it.
 
 <Lang name="pillow" />
 
@@ -30,3 +36,5 @@ Decode, resize and encode with libstb. Filters that libstb does not have, drawin
 
 - `img.to_pil()`, `stb.Image.from_pil(pil)`.
 - `stb.Image(pil)` for `L`, `LA`, `RGB` and `RGBA` only.
+
+</Only>

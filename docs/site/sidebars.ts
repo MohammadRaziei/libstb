@@ -62,8 +62,14 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'Interop',
-      items: ['interop/numpy', 'interop/pillow', 'interop/dlpack'],
+      label: 'Integrations',
+      items: [
+        {
+          type: 'category',
+          label: 'Python',
+          items: ['interop/numpy', 'interop/pillow', 'interop/dlpack'],
+        },
+      ],
     },
     {
       type: 'category',
