@@ -39,10 +39,14 @@ def test_each_read_is_a_new_colour_so_changing_one_changes_nothing_else():
     assert stb.Color.red is not stb.Color.red
 
 
+def _blank(width=2, height=2, channels=4):
+    """An image without NumPy: any buffer will do (these tests also run where NumPy is not installed)."""
+    return stb.Image(memoryview(bytearray(width * height * channels)).cast("B", shape=[height, width, channels]))
+
+
 def test_a_named_colour_is_accepted_wherever_a_colour_is():
-    import numpy as np
-    base = stb.Image(np.zeros((2, 2, 4), np.uint8))
-    assert set(map(tuple, base.fill(stb.Color.orange).numpy().reshape(-1, 4))) == {(255, 165, 0, 255)}
+    filled = _blank().fill(stb.Color.orange)
+    assert memoryview(filled).tobytes() == bytes([255, 165, 0, 255]) * 4
 
 
 def test_a_bad_string_is_an_InvalidColorError_which_is_a_ValueError():
@@ -58,8 +62,8 @@ def test_the_default_arguments_leave_no_color_alive_at_exit():
     import sys
 
     code = (
-        "import numpy as np, libstb as stb\n"
-        "a = stb.Image(np.zeros((4, 4, 3), np.uint8))\n"
+        "import libstb as stb\n"
+        "a = stb.Image(memoryview(bytearray(48)).cast('B', shape=[4, 4, 3]))\n"
         "stb.Image.hstack([a, a]); stb.Image.vstack([a, a]); a.flatten()\n"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
