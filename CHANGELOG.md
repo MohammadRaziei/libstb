@@ -7,6 +7,8 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-13
+
 ### Added
 - **`region_map` tells which regions touch: `neighbors(r)` and `adjacency()`.** Two regions touch when a pixel of one has a pixel of the other at its right or below it (the sides the borders are drawn on, so regions that only meet at a corner do not). `neighbors(r)` is the sorted list of the regions that touch `r` (`out_of_range` unless `0 <= r < count()`), and `adjacency()` every pair that touches once, as a `region_edge` (`a < b`, and `length`, the number of pairs of side-by-side pixels along their common border), by `(a, b)`: the graph of the regions. Both are found once, when the map is made, and are references (a copy on a temporary map). Python: `RegionMap.neighbors(r)` (a list of ints, `IndexError` out of range) and `RegionMap.adjacency` (a list of `RegionEdge`, which unpacks like a tuple `(a, b, length)`). `item.regions(regions.neighbors(r))` draws them. The superpixels example and its page have a step for them.
 - **Python: the named colours of `libstb.Color` are read-only class attributes, `Color.red`, not `Color.red()`.** All 20 (`black` to `transparent`); each read builds a new `Color`, so changing one (`Color.red.r = 0`) never changes what `Color.red` is. The tests of the Python API now pass `Color(gray)` where they passed a bare int, which is not a colour.
@@ -885,7 +887,8 @@ First state: C++17 core over the stb single-header libraries with image decoding
 encoding (PNG, JPEG, BMP, TGA), resizing with selectable filters, TrueType font rendering, and a
 nanobind Python binding.
 
-[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/mohammadraziei/libstb/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/mohammadraziei/libstb/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/mohammadraziei/libstb/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/mohammadraziei/libstb/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/mohammadraziei/libstb/compare/v0.11.1...v0.11.2
