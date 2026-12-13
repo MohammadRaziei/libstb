@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <chrono>
+#include <filesystem>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -677,4 +678,17 @@ UTEST(libstb_path_tests, test_glob_finds_names_that_are_not_ascii) {
     (area / "tea.txt").write_text("2");
     ASSERT_EQ(1u, area.get().glob("caf?.txt").size());
     ASSERT_EQ(2u, area.get().glob("*.txt").size());
+}
+
+UTEST(libstb_path_tests, test_a_std_filesystem_path_converts_implicitly_and_keeps_utf8) {
+    // the path of the standard library goes in without .string(), and a name that is not ASCII keeps its bytes
+    const std::filesystem::path plain = std::filesystem::path("pictures") / "a.png";
+    const path from_plain = plain;
+    ASSERT_STREQ("pictures/a.png", from_plain.str().c_str());
+
+    const std::filesystem::path accent = std::filesystem::path("dir") / std::filesystem::u8path("caf\xC3\xA9.png");
+    ASSERT_STREQ("dir/caf\xC3\xA9.png", s(accent).c_str());
+
+    // a function that takes `const path&` accepts it as it accepts a string
+    ASSERT_STREQ("a.png", path(std::filesystem::path("/tmp/a.png")).name().str().c_str());
 }

@@ -22,3 +22,13 @@ The public API took `std::filesystem::path` in 56 places (`image::open`, `image:
 - The signature of the public API changes, so the next release is a minor one (0.12.0).
 - The tests of `httpp::path` came along (41 cases) and run on the Linux, macOS and Windows jobs. The Windows half of `path` was written without a Windows machine in httpp, so this is its first test there.
 - `std::filesystem::path` is no longer accepted without a conversion. That was the point.
+
+## Amendment (2026-12-13): `stb::path` converts from a `std::filesystem::path` without including `<filesystem>`
+
+The line "There is no constructor from `std::filesystem::path` ... a caller that has one writes `.string()`" gave no reason of its own: it followed from keeping `<filesystem>` out of the headers (the macOS 10.15 deployment target) and from the path being a copy of `httpp::path`. A constructor that needs no `<filesystem>` meets both, so it is added:
+
+- `stb::path` has a constructor template for any type with `generic_u8string()` (which `std::filesystem::path` has), enabled by SFINAE and instantiated only where the caller has such a type. `include/` and `src/` still include no `<filesystem>` and use no `std::filesystem` code, and `test_no_std_filesystem.py` still holds.
+- It reads `generic_u8string()`, not `string()`: on Windows `string()` is in the local code page and loses a non-ASCII name, where `stb::path` is UTF-8 with `/`. In C++20 the result is a `std::u8string`, so the bytes are copied instead of converted.
+- The conversion is implicit, as the one from `std::string` is: a path is a value, and the conversion costs one string and leaves no view behind. There is still no alias, and the type of the API is still `stb::path`.
+- `stb::path` now differs from `httpp::path` by this one constructor; httpp can take it the same way.
+

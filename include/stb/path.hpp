@@ -12,23 +12,44 @@
 // read_text/write_text, and nothing touches the disk except the members marked "disk".
 // It is also the file system of libstb: libstb uses no std::filesystem (ADR-0005). On Windows every call goes through the wide API, so a non-ASCII name works.
 // std::string and const char* convert to it implicitly, so a function that takes `const path&` still accepts
-// the strings it took before. Not covered: recursive glob ("**"), character classes in a pattern, permissions, copying.
+// the strings it took before. So does a std::filesystem::path, or anything shaped like one (a type with
+// generic_u8string()): the constructor is a template that is only instantiated where the caller has such a
+// type, so this header includes no <filesystem> and links nothing from it. Not covered: recursive glob ("**"), character classes in a pattern, permissions, copying.
 
 #include "stb/export.hpp"
 
 #include <fstream>
 #include <ios>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace stb {
+
+namespace detail {
+// A type shaped like std::filesystem::path: it has generic_u8string() (UTF-8 with '/', a std::string in C++17 and
+// a std::u8string in C++20, so the bytes are copied, not converted).
+template <class P, class = void>
+struct has_generic_u8string : std::false_type {};
+template <class P>
+struct has_generic_u8string<P, std::void_t<decltype(std::declval<const P&>().generic_u8string())>> : std::true_type {};
+
+template <class U>
+std::string utf8_text(const U& text) {
+    return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+}
+}  // namespace detail
 
 class path {
 public:
     path() = default;
     path(std::string text) : text_(clean(std::move(text))) {}
     path(const char* text) : text_(clean(text ? text : "")) {}
+    // From a std::filesystem::path (or any type with generic_u8string()), implicitly: a path is a value, so the
+    // conversion costs one string and never leaves a view behind.
+    template <class P, class = std::enable_if_t<detail::has_generic_u8string<P>::value>>
+    path(const P& other) : text_(clean(detail::utf8_text(other.generic_u8string()))) {}
 
     const std::string& str() const { return text_; }
     const char* c_str() const { return text_.c_str(); }
