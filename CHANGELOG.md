@@ -8,7 +8,11 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 ## [Unreleased]
 
 ### Added
+- **`<stb/nanobind/logging.hpp>`: `stb::nanobind::logging_bridge(enabled, name)`, the bridge from `stb::logging` to Python's `logging`, for a Python extension built on libstb.** It is the code `libstb.logging_bridge` had in its own module, now part of the installed SDK (as `stb/nanobind/path.hpp` is), with the same name and arguments, and `libstb.logging_bridge` is a call of it. A library bridges its own tree from its own module (`stb::nanobind::logging_bridge(true, "novasvg")` at module initialization): the records of a logger are in the registry of the libstb the extension is linked with, and a handler is only seen there. `libstb.logging_bridge(True, "novasvg")` could not do that on musllinux, where `libstb_py` has its own static copy of the core (so it listened to a registry no other module logs to).
 - **`stb::path` converts implicitly from a `std::filesystem::path`** (amends ADR-0005), so `image::open(fs_path)` and `img.write(fs_path)` need no `.string()`. It is a constructor template for any type with `generic_u8string()`, so libstb still includes no `<filesystem>`; the name goes in as UTF-8 with `/` (`generic_u8string()`, not `string()`, which loses a non-ASCII name on Windows).
+
+### Changed
+- **`libstb.logging_bridge` is for the tree of the libstb module.** Its docstring no longer sends a library to call it for its own tree.
 
 ## [0.12.2] - 2026-12-13
 
