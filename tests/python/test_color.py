@@ -49,3 +49,19 @@ def test_a_bad_string_is_an_InvalidColorError_which_is_a_ValueError():
     with pytest.raises(stb.InvalidColorError):
         stb.Color("not a colour")
     assert issubclass(stb.InvalidColorError, ValueError)
+
+
+def test_the_default_arguments_leave_no_color_alive_at_exit():
+    """A bound-type instance as a default argument (`background=Color.black`) is held by its function until exit, and
+    nanobind reports it as a leak ("leaked N instances of Color") on some Python versions. The defaults are strings."""
+    import subprocess
+    import sys
+
+    code = (
+        "import numpy as np, libstb as stb\n"
+        "a = stb.Image(np.zeros((4, 4, 3), np.uint8))\n"
+        "stb.Image.hstack([a, a]); stb.Image.vstack([a, a]); a.flatten()\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "leaked" not in r.stderr, r.stderr

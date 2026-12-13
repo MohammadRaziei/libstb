@@ -756,7 +756,7 @@ void bind_image(nb::module_& m) {
             [](nb::iterable images, int gap, nb::handle background, nb::handle where) {
                 return stack_images(images, gap, background, where, true);
             },
-            "images"_a, "gap"_a = 0, "background"_a = stb::color::black(), "align"_a = "start",
+            "images"_a, "gap"_a = 0, "background"_a = "black", "align"_a = "start",
             "Several Images side by side, `gap` pixels apart. The shorter ones sit at the \"start\" (top),\n"
             "\"center\" or \"end\" (bottom) (an Align or its name); the rest is `background` (a colour as in\n"
             "fill(), black by default). The result has colour if any input has and alpha if any has.")
@@ -765,7 +765,7 @@ void bind_image(nb::module_& m) {
             [](nb::iterable images, int gap, nb::handle background, nb::handle where) {
                 return stack_images(images, gap, background, where, false);
             },
-            "images"_a, "gap"_a = 0, "background"_a = stb::color::black(), "align"_a = "start",
+            "images"_a, "gap"_a = 0, "background"_a = "black", "align"_a = "start",
             "Several Images one above the other, `gap` pixels apart. The narrower ones sit at the \"start\"\n"
             "(left), \"center\" or \"end\" (right); otherwise like hstack().")
         .def(
@@ -776,7 +776,7 @@ void bind_image(nb::module_& m) {
                 nb::gil_scoped_release unlock;
                 return i.flatten(bg);
             },
-            "background"_a = stb::color::white(),
+            "background"_a = "white",
             "Blend the alpha channel onto a solid colour (a Color, a string such as \"white\", or (r, g, b); default\n"
             "white; its own alpha is ignored) and\n"
             "drop it: 2 -> 1 channel, 4 -> 3. An image without alpha is copied.")
