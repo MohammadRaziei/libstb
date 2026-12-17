@@ -15,6 +15,10 @@
 #include "image/simd.hpp"
 #include "stb/image.hpp"
 
+#ifdef STB_HAVE_AVX2_DISPATCH
+#include <immintrin.h>
+#endif
+
 // Geometry, channel conversion and alpha compositing for stb::image. No stb header
 // is needed here: these are plain loops over the pixel buffer.
 
@@ -112,6 +116,15 @@ void composite_base(const std::uint8_t* s, std::uint8_t* d, std::size_t n) { com
 template <detail::premultiply_kind K>
 void premultiply_base(const std::uint8_t* s, std::uint8_t* d, std::size_t n) { detail::premultiply_row<K>(s, d, n); }
 
+struct permute_base_kernels {
+    static void p4(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute4_row(s, d, n, spec); }
+    template <int A, int B, int C>
+    static void p3(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute3_row<A, B, C>(s, d, n, spec); }
+    static void p43(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute4to3_row(s, d, n, spec); }
+    template <int SC, int DC>
+    static void any(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute_any_row<SC, DC>(s, d, n, spec); }
+};
+
 #ifdef STB_HAVE_AVX2_DISPATCH
 template <int SC, int DC>
 STB_TARGET_AVX2 void convert_avx2(const std::uint8_t* s, std::uint8_t* d, std::size_t n) { convert_row<SC, DC>(s, d, n); }
@@ -119,6 +132,28 @@ template <int SC, int DC>
 STB_TARGET_AVX2 void composite_avx2(const std::uint8_t* s, std::uint8_t* d, std::size_t n) { composite_row<SC, DC>(s, d, n); }
 template <detail::premultiply_kind K>
 STB_TARGET_AVX2 void premultiply_avx2(const std::uint8_t* s, std::uint8_t* d, std::size_t n) { detail::premultiply_row<K>(s, d, n); }
+struct permute_avx2_kernels {
+    STB_TARGET_AVX2 static void p4(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute4_row(s, d, n, spec); }
+    template <int A, int B, int C>
+    STB_TARGET_AVX2 static void p3(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute3_row<A, B, C>(s, d, n, spec); }
+    // 4 -> 3 with one byte shuffle per 4 pixels: 16 bytes in, 12 used bytes out (a 16-byte store whose last 4 bytes
+    // the next iteration overwrites), the pixels that do not fill such a step through the word kernel.
+    STB_TARGET_AVX2 static void p43(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) {
+        alignas(16) std::uint8_t m[16];
+        for (int j = 0; j < 4; ++j)
+            for (int k = 0; k < 3; ++k) m[3 * j + k] = std::uint8_t(4 * j + spec.order[k]);
+        for (int k = 12; k < 16; ++k) m[k] = 0x80;  // zero
+        const __m128i mask = _mm_load_si128(reinterpret_cast<const __m128i*>(m));
+        std::size_t i = 0;
+        for (; i + 4 <= n && 3 * i + 16 <= 3 * n; i += 4) {
+            const __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + 4 * i));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(d + 3 * i), _mm_shuffle_epi8(v, mask));
+        }
+        detail::permute4to3_row(s + 4 * i, d + 3 * i, n - i, spec);
+    }
+    template <int SC, int DC>
+    STB_TARGET_AVX2 static void any(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const detail::permute_spec& spec) { detail::permute_any_row<SC, DC>(s, d, n, spec); }
+};
 #define STB_PICK(FN, SC, DC) (avx ? &FN##_avx2<SC, DC> : &FN##_base<SC, DC>)
 #else
 #define STB_PICK(FN, SC, DC) (&FN##_base<SC, DC>)
@@ -167,6 +202,14 @@ row_fn pick_premultiply(detail::premultiply_kind kind, backend be) {
         case kind_t::to_rgba: return &premultiply_base<kind_t::to_rgba>;
         default: return &premultiply_base<kind_t::from_rgba>;
     }
+}
+
+detail::permute_fn pick_permute(const detail::permute_spec& spec, backend be) {
+    if (be == backend::scalar) return detail::pick_permute_scalar(spec);
+#ifdef STB_HAVE_AVX2_DISPATCH
+    if (be == backend::avx2) return detail::pick_permute_kernel<permute_avx2_kernels>(spec);
+#endif
+    return detail::pick_permute_kernel<permute_base_kernels>(spec);
 }
 
 // Runs one of the row kernels over a width x height block whose rows are `*_stride` bytes
@@ -473,6 +516,81 @@ void rgba_to_premultiplied_argb(std::uint8_t* dst, std::size_t dst_stride, const
 void premultiplied_argb_to_rgba(std::uint8_t* dst, std::size_t dst_stride, const std::uint8_t* src,
                                 std::size_t src_stride, int width, int height) noexcept {
     premultiply_rows(detail::premultiply_kind::from_argb, dst, dst_stride, src, src_stride, width, height);
+}
+
+// ------------------------------------------------------- channel order, and memory with a stride
+
+void permute_channels(std::uint8_t* dst, std::size_t dst_stride, const std::uint8_t* src, std::size_t src_stride,
+                      int width, int height, int src_channels, const int* order, int dst_channels) {
+    if (src_channels < 1 || src_channels > 4 || dst_channels < 1 || dst_channels > 4)
+        throw std::invalid_argument("permute_channels: the channel counts must be 1..4");
+    if (!order) throw std::invalid_argument("permute_channels: order is null");
+    detail::permute_spec spec;
+    spec.sc = src_channels;
+    spec.dc = dst_channels;
+    for (int k = 0; k < dst_channels; ++k) {
+        if (order[k] < 0 || order[k] >= src_channels)
+            throw std::invalid_argument("permute_channels: an entry of order is outside 0..src_channels-1");
+        spec.order[k] = std::uint8_t(order[k]);
+    }
+    if (width <= 0 || height <= 0) return;
+    if (!dst || !src) throw std::invalid_argument("permute_channels: dst and src must not be null");
+    const std::size_t w = std::size_t(width), h = std::size_t(height);
+    const std::size_t src_row = w * std::size_t(src_channels), dst_row = w * std::size_t(dst_channels);
+    if (src_stride < src_row || dst_stride < dst_row)
+        throw std::invalid_argument("permute_channels: a stride is smaller than a row of pixels");
+    const detail::permute_fn fn = pick_permute(spec, detail::current_backend());
+    if (src_stride == src_row && dst_stride == dst_row) {
+        fn(src, dst, w * h, spec);
+        return;
+    }
+    for (std::size_t y = 0; y < h; ++y) fn(src + y * src_stride, dst + y * dst_stride, w, spec);
+}
+
+image image::permute(const int* order, int count) const {
+    need_pixels(*this);
+    if (!order || count < 1 || count > 4) throw std::invalid_argument("permute: order needs 1 to 4 entries");
+    image out = allocate(width_, height_, count);
+    permute_channels(out.data(), out.stride(), data(), stride(), width_, height_, channels_, order, count);
+    return out;
+}
+
+image image::swap_red_blue() const {
+    need_pixels(*this);
+    switch (channels_) {
+        case 3: return permute({2, 1, 0});
+        case 4: return permute({2, 1, 0, 3});
+        default: return copy();  // gray and gray_alpha have no red and no blue
+    }
+}
+
+image image::from_pixels(int width, int height, pixel_format format, const std::uint8_t* data, std::size_t stride) {
+    const int channels = channel_count(format);
+    if (width < 1 || height < 1) throw std::invalid_argument("from_pixels: width and height must be >= 1");
+    if (!data) throw std::invalid_argument("from_pixels: data must not be null");
+    const std::size_t row = std::size_t(width) * std::size_t(channels);
+    if (stride == 0) stride = row;
+    if (stride < row) throw std::invalid_argument("from_pixels: stride is smaller than a row of pixels");
+    image out = allocate(width, height, channels);
+    if (stride == row) {
+        std::memcpy(out.data(), data, row * std::size_t(height));
+    } else {
+        for (int y = 0; y < height; ++y) std::memcpy(out.row(y), data + std::size_t(y) * stride, row);
+    }
+    return out;
+}
+
+void image::copy_to(std::uint8_t* dst, std::size_t stride) const {
+    need_pixels(*this);
+    if (!dst) throw std::invalid_argument("copy_to: dst must not be null");
+    const std::size_t row = this->stride();
+    if (stride == 0) stride = row;
+    if (stride < row) throw std::invalid_argument("copy_to: stride is smaller than a row of pixels");
+    if (stride == row) {
+        std::memcpy(dst, data(), row * std::size_t(height_));
+        return;
+    }
+    for (int y = 0; y < height_; ++y) std::memcpy(dst + std::size_t(y) * stride, this->row(y), row);
 }
 
 // ------------------------------------------------------- premultiplied_image

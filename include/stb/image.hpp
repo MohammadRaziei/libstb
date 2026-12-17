@@ -183,6 +183,23 @@ STB_API void rgba_to_premultiplied_argb(std::uint8_t* dst, std::size_t dst_strid
 STB_API void premultiplied_argb_to_rgba(std::uint8_t* dst, std::size_t dst_stride, const std::uint8_t* src,
                                         std::size_t src_stride, int width, int height) noexcept;
 
+// Channel order, on raw buffers. Output channel k of every pixel is input channel order[k] (the a[..., order] of
+// NumPy): {2, 1, 0} turns RGB into BGR and back, {2, 1, 0, 3} RGBA into BGRA, {3, 0, 1, 2} RGBA into ARGB
+// and {1, 2, 3, 0} ARGB into RGBA, {0, 0, 0} gray into RGB. `order` has dst_channels entries, each in 0..src_channels-1 and free to repeat, and both
+// channel counts are 1 to 4. The strides are in bytes, as in the pair above. dst and src are the same buffer with
+// the same channel count and stride (in place), or do not overlap; other overlaps are not supported. It runs on the
+// SIMD backend in use (see simd_backends()) and gives the same bytes on every one. A width or height of 0 or less
+// does nothing; throws invalid_argument for a count or an entry out of range, a null pointer or a stride that is
+// smaller than a row.
+STB_API void permute_channels(std::uint8_t* dst, std::size_t dst_stride, const std::uint8_t* src,
+                              std::size_t src_stride, int width, int height, int src_channels, const int* order,
+                              int dst_channels);
+inline void permute_channels(std::uint8_t* dst, std::size_t dst_stride, const std::uint8_t* src,
+                             std::size_t src_stride, int width, int height, int src_channels,
+                             std::initializer_list<int> order) {
+    permute_channels(dst, dst_stride, src, src_stride, width, height, src_channels, order.begin(), int(order.size()));
+}
+
 // ---- resizing options (used by image::resize and the resizer class below)
 
 enum class resize_filter {
@@ -276,6 +293,29 @@ public:
 
     // A deep copy that owns its own pixels (also when this image is a wrap).
     image8u copy() const { return image8u(base::copy()); }
+
+    // --- channel order, and memory that has a stride (ADR-0007) ---
+    // A new image whose channel k is channel order[k] of this one, so it has as many channels as `order` has
+    // entries (1 to 4, each entry in 0..channels()-1, repeats allowed): see permute_channels(). A copy that owns
+    // its pixels; throws invalid_argument when empty or `order` is not valid.
+    image8u permute(const int* order, int count) const;
+    image8u permute(std::initializer_list<int> order) const { return permute(order.begin(), int(order.size())); }
+    image8u permute(const std::vector<int>& order) const { return permute(order.data(), int(order.size())); }
+    // Red and blue swapped: RGB <-> BGR and RGBA <-> BGRA (alpha stays); gray and gray_alpha have neither and come
+    // back as a plain copy. libstb is RGB, so this is the whole of the BGR side of OpenCV, Windows bitmaps and many
+    // cameras; for any other order use permute(). Throws invalid_argument when empty.
+    image8u swap_red_blue() const;
+    // The pixels of memory in which the rows are `stride` bytes apart, copied into a new image. stride 0 means the
+    // rows follow each other (width * channels bytes); a larger one skips a gap after every row: a padded row, a
+    // bitmap, a cv::Mat that is not continuous, a window of a bigger buffer. The gap is not read. (wrap() takes
+    // packed rows only: a view has no way to skip a gap.) Throws invalid_argument on a null `data`, a width or
+    // height below 1 or a stride that is smaller than a row.
+    static image8u from_pixels(int width, int height, pixel_format format, const std::uint8_t* data,
+                               std::size_t stride = 0);
+    // The other way: the pixels written to `dst`, rows `stride` bytes apart (0 = packed). `dst` holds
+    // (height - 1) * stride + width * channels bytes; the gap after each row is left as it is. Throws
+    // invalid_argument when empty, on a null `dst` or a stride that is smaller than a row.
+    void copy_to(std::uint8_t* dst, std::size_t stride = 0) const;
 
     // --- decoding (throws invalid_argument, decode_error, limit_error) ---
     // With the defaults (the file's own format, upright as stored, 512 MiB limit); for anything else see `loader`.

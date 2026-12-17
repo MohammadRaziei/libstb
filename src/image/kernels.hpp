@@ -217,6 +217,110 @@ STB_INLINE void premultiply_row(const std::uint8_t* s, std::uint8_t* d, std::siz
     premultiply_pixels<K>(s + 4 * i, d + 4 * i, n - i);
 }
 
+// ---- permute: output channel k of a pixel is input channel spec.order[k] -----------------------------------
+// The kernels behind stb::permute_channels. Every one reads a whole pixel before it writes it, so s == d is fine.
+
+struct permute_spec {
+    int sc = 0;  // channels of a source pixel, 1..4
+    int dc = 0;  // channels of a destination pixel, 1..4
+    std::uint8_t order[4] = {0, 0, 0, 0};
+};
+using permute_fn = void (*)(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec);
+
+// Bit offset of byte k of a pixel that is loaded as one 32-bit word.
+STB_INLINE std::uint32_t word_shift(unsigned k) {
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return 8u * (3u - k);
+#else
+    return 8u * k;
+#endif
+}
+
+// 4 -> 4 channels, any order: a pixel is one word and the four source shifts are the same for every pixel, so the
+// compiler turns the loop into SIMD shifts and masks on every backend (SSE2, AVX2, NEON), with no table of orders.
+STB_INLINE void permute4_row(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) {
+    const std::uint32_t i0 = word_shift(spec.order[0]), i1 = word_shift(spec.order[1]);
+    const std::uint32_t i2 = word_shift(spec.order[2]), i3 = word_shift(spec.order[3]);
+    for (std::size_t i = 0; i < n; ++i) {
+        std::uint32_t w;
+        std::memcpy(&w, s + 4 * i, 4);
+        const std::uint32_t o = (((w >> i0) & 0xFFu) << word_shift(0)) | (((w >> i1) & 0xFFu) << word_shift(1)) |
+                                (((w >> i2) & 0xFFu) << word_shift(2)) | (((w >> i3) & 0xFFu) << word_shift(3));
+        std::memcpy(d + 4 * i, &o, 4);
+    }
+}
+
+// 3 -> 3 channels, the order known at compile time (the six of them are instantiated), which is what lets the
+// compiler use byte shuffles for the stride-3 loads.
+template <int A, int B, int C>
+STB_INLINE void permute3_row(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec&) {
+    for (std::size_t i = 0; i < n; ++i, s += 3, d += 3) {
+        const std::uint8_t p[3] = {s[0], s[1], s[2]};
+        d[0] = p[A];
+        d[1] = p[B];
+        d[2] = p[C];
+    }
+}
+
+// 4 -> 3 channels (BGR from RGBA and the like): the same word as permute4_row, written with a 4-byte store that the
+// next pixel overwrites, so it is one store per pixel; the last pixel of the row stores just its 3 bytes.
+STB_INLINE void permute4to3_row(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) {
+    if (n == 0) return;
+    const std::uint32_t i0 = word_shift(spec.order[0]), i1 = word_shift(spec.order[1]), i2 = word_shift(spec.order[2]);
+    auto word = [&](std::size_t i) {
+        std::uint32_t w;
+        std::memcpy(&w, s + 4 * i, 4);
+        return (((w >> i0) & 0xFFu) << word_shift(0)) | (((w >> i1) & 0xFFu) << word_shift(1)) |
+               (((w >> i2) & 0xFFu) << word_shift(2));
+    };
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+        const std::uint32_t o = word(i);
+        std::memcpy(d + 3 * i, &o, 4);
+    }
+    const std::uint32_t o = word(n - 1);
+    std::memcpy(d + 3 * (n - 1), &o, 3);
+}
+
+// Every other case: SC channels in, DC out (1 to 4 each), repeats and drops allowed, the order read at run time.
+template <int SC, int DC>
+STB_INLINE void permute_any_row(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) {
+    for (std::size_t i = 0; i < n; ++i, s += SC, d += DC) {
+        std::uint8_t p[SC];
+        for (int c = 0; c < SC; ++c) p[c] = s[c];
+        for (int c = 0; c < DC; ++c) d[c] = p[spec.order[c]];
+    }
+}
+
+// K is one backend's set of the kernels above: K::p4, K::p43, K::template p3<A, B, C> and K::template any<SC, DC>
+// (the same bodies, compiled the way that backend is: plain, with the AVX2 target attribute, or with
+// auto-vectorisation off).
+template <class K>
+permute_fn pick_permute_kernel(const permute_spec& spec) {
+    if (spec.sc == 4 && spec.dc == 4) return &K::p4;
+    if (spec.sc == 4 && spec.dc == 3) return &K::p43;
+    if (spec.sc == 3 && spec.dc == 3) {
+        switch (spec.order[0] * 9 + spec.order[1] * 3 + spec.order[2]) {
+            case 0 * 9 + 1 * 3 + 2: return &K::template p3<0, 1, 2>;
+            case 0 * 9 + 2 * 3 + 1: return &K::template p3<0, 2, 1>;
+            case 1 * 9 + 0 * 3 + 2: return &K::template p3<1, 0, 2>;
+            case 1 * 9 + 2 * 3 + 0: return &K::template p3<1, 2, 0>;
+            case 2 * 9 + 0 * 3 + 1: return &K::template p3<2, 0, 1>;
+            case 2 * 9 + 1 * 3 + 0: return &K::template p3<2, 1, 0>;
+            default: break;  // a repeat, e.g. {0, 0, 2}
+        }
+    }
+#define STB_PERMUTE_ANY(SC, DC) \
+    case SC * 10 + DC: return &K::template any<SC, DC>;
+    switch (spec.sc * 10 + spec.dc) {
+        STB_PERMUTE_ANY(1, 1) STB_PERMUTE_ANY(1, 2) STB_PERMUTE_ANY(1, 3) STB_PERMUTE_ANY(1, 4)
+        STB_PERMUTE_ANY(2, 1) STB_PERMUTE_ANY(2, 2) STB_PERMUTE_ANY(2, 3) STB_PERMUTE_ANY(2, 4)
+        STB_PERMUTE_ANY(3, 1) STB_PERMUTE_ANY(3, 2) STB_PERMUTE_ANY(3, 3) STB_PERMUTE_ANY(3, 4)
+        STB_PERMUTE_ANY(4, 1) STB_PERMUTE_ANY(4, 2) STB_PERMUTE_ANY(4, 3) STB_PERMUTE_ANY(4, 4)
+        default: return &K::template any<4, 4>;  // not reached: the channel counts are checked by the caller
+    }
+#undef STB_PERMUTE_ANY
+}
+
 // The (source channels, destination channels) pairs the pickers dispatch on, as case labels.
 // PICK(FN, SC, DC) names the instantiation to return for FN in {convert, composite}.
 #define STB_CONVERT_CASES(PICK) \
@@ -246,6 +350,7 @@ STB_INLINE void premultiply_row(const std::uint8_t* s, std::uint8_t* d, std::siz
 row_fn pick_convert_scalar(int sc, int dc);
 row_fn pick_composite_scalar(int sc, int dc);  // sc is 2 or 4
 row_fn pick_premultiply_scalar(premultiply_kind kind);
+permute_fn pick_permute_scalar(const permute_spec& spec);
 
 // Hand-written SSE2 kernels (kernels_sse2.cpp) for the pairs the compiler does not
 // vectorise well; nullptr when there is none for the pair (or no SSE2 in this build), and

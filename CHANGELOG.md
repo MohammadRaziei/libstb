@@ -7,6 +7,9 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 
 ## [Unreleased]
 
+### Added
+- **`image8u::permute()`, `permute_channels()`, `swap_red_blue()`, `from_pixels()` and `copy_to()`: the core of the bridges to other libraries** (ADR-0007, which also fixes the rules the bridges follow). `permute({2, 1, 0})` gives a new image whose channel k is channel `order[k]` (BGR, ARGB, gray to RGB, drop the alpha...), `swap_red_blue()` is the common case (RGB <-> BGR, RGBA <-> BGRA), and `permute_channels()` does it on raw buffers with strides, in place when `dst == src`, on every SIMD backend with the same bytes (about 3 to 4 times a plain loop on AVX2, 4 -> 3 channels with a byte shuffle). `image8u::from_pixels(width, height, format, data, stride)` copies memory whose rows are `stride` bytes apart (a padded row, a DIB, a `cv::Mat` that is not continuous) and `copy_to(dst, stride)` writes the pixels back that way, leaving the bytes between the rows alone. C++ only for now.
+
 ## [0.12.3] - 2026-12-13
 
 ### Added

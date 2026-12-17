@@ -19,6 +19,15 @@ void premultiply_scalar(const std::uint8_t* s, std::uint8_t* d, std::size_t n) {
 
 #define STB_PICK_SCALAR(FN, SC, DC) (&FN##_scalar<SC, DC>)
 
+struct permute_scalar_kernels {
+    static void p4(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) { permute4_row(s, d, n, spec); }
+    template <int A, int B, int C>
+    static void p3(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) { permute3_row<A, B, C>(s, d, n, spec); }
+    static void p43(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) { permute4to3_row(s, d, n, spec); }
+    template <int SC, int DC>
+    static void any(const std::uint8_t* s, std::uint8_t* d, std::size_t n, const permute_spec& spec) { permute_any_row<SC, DC>(s, d, n, spec); }
+};
+
 }  // namespace
 
 row_fn pick_convert_scalar(int sc, int dc) {
@@ -43,5 +52,7 @@ row_fn pick_premultiply_scalar(premultiply_kind kind) {
         default: return &premultiply_scalar<premultiply_kind::from_rgba>;
     }
 }
+
+permute_fn pick_permute_scalar(const permute_spec& spec) { return pick_permute_kernel<permute_scalar_kernels>(spec); }
 
 }  // namespace stb::detail
