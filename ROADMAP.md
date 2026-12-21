@@ -4,8 +4,8 @@ The order: close what is half done, then make text (the reason to pick libstb) s
 Version numbers are targets, not promises.
 
 ## 0.13: finish what is open
-- [ ] `stb/interop/opencv.hpp` (ADR-0007)
-- [ ] `stb/interop/eigen.hpp` (ADR-0007)
+- [x] `stb/interop/opencv.hpp` (ADR-0007)
+- [x] `stb/interop/eigen.hpp` (ADR-0007)
 - [ ] `colorspace`, `metrics` and `tone` generic over every pixel type
 - [ ] Python: `uint16`, `uint32` and `double` images
 - [ ] Golden hashes confirmed on Windows and macOS

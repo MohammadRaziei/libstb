@@ -38,6 +38,15 @@ else()
         PROPERTIES HEADER_FILE_ONLY ON)
 endif()
 
+# The Eigen bridge (ADR-0007), likewise.
+find_package(Eigen3 QUIET NO_MODULE)
+if(Eigen3_FOUND)
+    target_link_libraries(test_stb_cpp PRIVATE Eigen3::Eigen)
+else()
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/test_interop_eigen.cpp
+        PROPERTIES HEADER_FILE_ONLY ON)
+endif()
+
 add_test(NAME test_stb_cpp COMMAND $<TARGET_FILE:test_stb_cpp>)
 
 add_custom_target(stb_test_cpp
