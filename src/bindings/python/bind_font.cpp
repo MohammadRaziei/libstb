@@ -300,11 +300,16 @@ void bind_font(nb::module_& m) {
              "text"_a, "direction"_a = "auto", "kerning"_a = "automatic", "ligatures"_a = true, "begin"_a = 0,
              "end"_a = nb::none())
         .def("measure",
-             [](const font& f, const std::string& text, float px) {
-                 const auto s = f.measure(text, px);
+             [](const font& f, const std::string& text, float px, float max_width) {
+                 const auto s = f.measure(text, px, max_width);
                  return std::make_tuple(s.width, s.height, s.lines);
              },
-             "text"_a, "pixel_height"_a)
+             "text"_a, "pixel_height"_a, "max_width"_a = 0.0f)
+        .def("wrap",
+             [](const font& f, const std::string& text, float px, float max_width) { return f.wrap(text, px, max_width); },
+             "text"_a, "pixel_height"_a, "max_width"_a,
+             "`text` with line breaks put in at spaces so that no line is wider than `max_width` pixels "
+             "(0: unchanged). A word wider than that stays whole.")
         .def("render",
              [](const font& f, const std::string& text, float px, std::size_t max_bytes) {
                  stb::text_bitmap t;
@@ -379,6 +384,15 @@ void bind_font(nb::module_& m) {
             [](text_item& t, const std::string& a) -> text_item& { return t.align(text_alignment(a)); },
             "align"_a, keep,
             "\"left\", \"center\" or \"right\": how this text lines up with its x (see Image.draw_text).")
+        .def(
+            "wrap", [](text_item& t, bool on) -> text_item& { return t.wrap(on); }, "on"_a, keep,
+            "Whether long lines are broken. True by default.")
+        .def(
+            "max_width", [](text_item& t, float px) -> text_item& { return t.max_width(px); }, "pixels"_a, keep,
+            "Break this text at spaces into lines no wider than `pixels` (see Font.wrap). 0 never breaks.")
+        .def(
+            "line_spacing", [](text_item& t, float f) -> text_item& { return t.line_spacing(f); }, "factor"_a, keep,
+            "The distance between lines as a multiple of the font's own (1 by default).")
         .def(
             "bg_color",
             [](text_item& t, nb::handle c) -> text_item& { return t.bg_color(text_colour(c)); },
@@ -621,21 +635,22 @@ void bind_font(nb::module_& m) {
         nb::type<stb::image>(), "draw_text",
         nb::cpp_function(
             [](const stb::image& self, const std::string& text, nb::handle f, float px, int x, int y,
-               nb::handle color, const std::string& align) {
+               nb::handle color, const std::string& align, bool wrap) {
                 const stb::font fo = font_of(f);
                 const stb::color c = text_colour(color);
                 const stb::text_align a = text_alignment(align);
                 nb::gil_scoped_release release;
-                return fo.draw_text(self, text, px, x, y, c, a);
+                return fo.draw_text(self, text, px, x, y, c, a, wrap);
             },
             nb::name("draw_text"), nb::scope(nb::type<stb::image>()), nb::is_method(), "text"_a, "font"_a,
             "pixel_height"_a, "x"_a = 0, "y"_a = 0, nb::kw_only(),
-            "color"_a = "black", "align"_a = "left",
+            "color"_a = "black", "align"_a = "left", "wrap"_a = true,
             "A copy of this Image with `text` drawn on it (multi-line, UTF-8).\n\n"
             "(x, y) is where the text's layout box starts (its top-left corner). With "
             "``align=\"center\"`` or ``\"right\"``, x is instead the horizontal centre or right edge of "
             "every line, so ``img.draw_text(\"a\\nlonger line\", font, 32, 200, 10, align=\"center\")`` "
-            "centres both lines on x = 200. Text that hangs over the edges is clipped.\n\n"
+            "centres both lines on x = 200. Lines that would leave the image are broken at "
+            "spaces; pass ``wrap=False`` to keep them whole. What still hangs over the edges is clipped.\n\n"
             "`color` is a Color, (r, g, b), (r, g, b, a) or a string such as \"red\" or "
             "\"#ff8800\" (parsed like stb::color does); the alpha scales the glyph coverage, so a < 255 "
             "gives translucent text. The result has this Image's channel count; on an image with "

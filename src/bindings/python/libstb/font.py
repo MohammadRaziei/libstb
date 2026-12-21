@@ -459,8 +459,15 @@ class Font:
         """
         return [ShapedGlyph(*t) for t in self._f.shape(text, direction, kerning, ligatures, begin, end)]
 
-    def measure(self, text: str, pixel_height: float) -> TextSize:
-        return TextSize(*self._f.measure(text, pixel_height))
+    def measure(self, text: str, pixel_height: float, max_width: float = 0) -> TextSize:
+        """The layout box of `text`; with `max_width`, of `wrap(text, pixel_height, max_width)`."""
+        return TextSize(*self._f.measure(text, pixel_height, max_width))
+
+    def wrap(self, text: str, pixel_height: float, max_width: float) -> str:
+        """`text` with line breaks put in at spaces so that no line is wider than `max_width` pixels
+        (0: unchanged). A word wider than that stays whole.
+        """
+        return self._f.wrap(text, pixel_height, max_width)
 
     def render(self, text: str, pixel_height: float, *, max_bytes: int = 1 << 28) -> RenderedText:
         """Render (multi-line) text into one 1-channel coverage Image.

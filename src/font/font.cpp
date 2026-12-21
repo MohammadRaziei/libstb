@@ -29,6 +29,7 @@
 #include "stb/parallel.hpp"
 #include "stb/rtl.hpp"
 #include "font/shaper/text_shaper.hpp"
+#include "font/shaper/bidi.hpp"
 #include "stb/util.hpp"
 
 #include "font/truetype/truetype.hpp"
@@ -940,8 +941,58 @@ std::vector<shaped_glyph> font::shape_with(std::string_view utf8, std::size_t be
     return out;
 }
 
-text_size font::measure(std::string_view utf8, float px) const {
+namespace {
+
+// 1: right to left, -1: left to right, 0: no strong character (the first strong one decides, UAX #9 P2).
+int strong_direction(std::string_view utf8) {
+    for (const char32_t cp : utf8_decode(utf8)) {
+        const bidi::cls c = bidi::classify(cp);
+        if (c == bidi::cls::R || c == bidi::cls::AL) return 1;
+        if (c == bidi::cls::L) return -1;
+    }
+    return 0;
+}
+
+}  // namespace
+
+std::string font::wrap(std::string_view utf8, float px, float max_width) const {
     check_px(px);
+    if (!(max_width >= 0)) throw std::invalid_argument("max_width must be >= 0");
+    utf8_decode(utf8);  // refuse malformed text before cutting it
+    if (max_width == 0) return std::string(utf8);
+
+    std::string out;
+    for (std::size_t from = 0;;) {
+        const std::size_t nl = utf8.find('\n', from);
+        const std::string_view para = utf8.substr(from, nl == std::string_view::npos ? nl : nl - from);
+        const int dir = strong_direction(para);
+        const auto marked = [dir](std::string_view line) {
+            const int own = strong_direction(line);
+            const char* mark = own == 0 || own == dir ? "" : dir > 0 ? "\xE2\x80\x8F" : "\xE2\x80\x8E";  // RLM, LRM
+            return mark + std::string(line);
+        };
+        // [start, end) is the line being filled. ponytail: every candidate line is shaped again, so the cost grows
+        // with the words per line; measure word by word if long paragraphs show up in a profile.
+        std::size_t start = 0, end = 0;
+        for (std::size_t word = para.find_first_not_of(' '); word != std::string_view::npos;) {
+            const std::size_t stop = std::min(para.find(' ', word), para.size());
+            if (end != 0 && measure(marked(para.substr(start, stop - start)), px).width > max_width) {
+                out += marked(para.substr(start, end - start)) + '\n';
+                start = word;
+            }
+            end = stop;
+            word = para.find_first_not_of(' ', stop);
+        }
+        out += marked(para.substr(start));
+        if (nl == std::string_view::npos) return out;
+        out += '\n';
+        from = nl + 1;
+    }
+}
+
+text_size font::measure(std::string_view utf8, float px, float max_width) const {
+    check_px(px);
+    if (max_width != 0) return measure(wrap(utf8, px, max_width), px);
     const layout L = do_layout(*impl_, utf8_decode(utf8), px);
     return {L.width, L.height, L.lines};
 }
@@ -1003,14 +1054,19 @@ text_bitmap font::render(std::string_view utf8, float px, std::size_t max_bytes)
 }
 
 image font::draw_text(const image& dst, std::string_view utf8, float px, int x, int y,
-                      const color& text_color, text_align align) const {
+                      const color& text_color, text_align align, bool wrap) const {
     image out = dst.copy();
-    draw_text_in_place(out, utf8, px, x, y, text_color, align);
+    draw_text_in_place(out, utf8, px, x, y, text_color, align, wrap);
     return out;
 }
 
 void font::draw_text_in_place(image& dst, std::string_view utf8, float px, int x, int y,
-                              const color& text_color, text_align align) const {
+                              const color& text_color, text_align align, bool wrap) const {
+    std::string wrapped;
+    if (wrap) {
+        wrapped = this->wrap(utf8, px, detail::room_for_text(dst.width(), x, align));
+        utf8 = wrapped;
+    }
     if (align != text_align::left && utf8.find_first_not_of("\n\r") != std::string_view::npos) {
         // Each line goes where its own width puts it; lines keep the pitch the layout uses.
         const text_size all = measure(utf8, px);
@@ -1025,7 +1081,7 @@ void font::draw_text_in_place(image& dst, std::string_view utf8, float px, int x
             if (text.find_first_not_of('\r') == std::string_view::npos) continue;   // blank line
             const float w = measure(text, px).width;
             draw_text_in_place(dst, text, px, x - int(std::lround(w * k)), y + int(std::lround(float(line) * pitch)),
-                               text_color, text_align::left);
+                               text_color, text_align::left, false);
         }
         return;
     }

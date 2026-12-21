@@ -11,7 +11,8 @@ Version numbers are targets, not promises.
 - [ ] Golden hashes confirmed on Windows and macOS
 
 ## 0.14: text
-- [ ] Line wrapping (`max_width`), line spacing, vertical anchor: one options struct
+- [x] Line wrapping (`max_width`) and line spacing
+- [ ] Vertical anchor of a text
 - [ ] Font fallback
 - [ ] Text outline and shadow
 - [ ] GPOS cursive attachment (lookup type 3)

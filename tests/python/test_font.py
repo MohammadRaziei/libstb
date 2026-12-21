@@ -930,3 +930,16 @@ def test_a_glyph_outline_drawn_with_a_matrix_is_what_draw_text_draws(font):
     by_outline = draw_vector_text(white, font, "AB", 100, 0, 80)
     assert np.array_equal(by_text.numpy(), by_outline.numpy())
     assert by_outline.numpy()[50, 30].tolist() == [0, 0, 0] and by_outline.numpy()[5, 5].tolist() == [255, 255, 255]
+
+
+def test_wrap_is_on_by_default_and_can_be_turned_off(font):
+    one = font.measure("A", 100).width
+    assert font.wrap("A A", 100, one) == "A\nA"
+    assert font.measure("A A", 100, one).lines == 2
+    img = stb.Image(np.full((400, int(one * 1.5) + 1, 3), 255, np.uint8))
+    broken = np.asarray(img.draw_text("A\nA", font, 100))
+    assert np.array_equal(np.asarray(img.draw_text("A A", font, 100)), broken)
+    assert not np.array_equal(np.asarray(img.draw_text("A A", font, 100, wrap=False)), broken)
+    c = stb.Canvas(img)
+    c.add_text("A A").font(font, 100).wrap(True).max_width(one).line_spacing(1)
+    assert np.array_equal(np.asarray(c.finish()), broken)

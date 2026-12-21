@@ -46,6 +46,18 @@ struct glyph {
 // center = x is the horizontal centre of every line, right = x is the right edge of every line.
 enum class text_align { left, center, right };
 
+namespace detail {
+// The widest a line anchored at x can be and stay inside a picture of `width` pixels; 0 (no limit) when the
+// anchor leaves no room at all.
+inline float room_for_text(int width, int x, text_align align) noexcept {
+    const long long right = (long long)width - x;
+    const long long room = align == text_align::left ? right
+                         : align == text_align::right ? (long long)x
+                                                      : 2 * (right < x ? right : (long long)x);
+    return room > 0 ? float(room) : 0.0f;
+}
+}  // namespace detail
+
 struct text_size {
     float width = 0;
     float height = 0;
@@ -369,7 +381,15 @@ public:
     static bool clear_cache();
 
     // Throws invalid_argument on malformed UTF-8.
-    text_size measure(std::string_view utf8, float pixel_height) const;
+    // With max_width > 0 the size is that of wrap(utf8, pixel_height, max_width).
+    text_size measure(std::string_view utf8, float pixel_height, float max_width = 0) const;
+
+    // `utf8` with line breaks put in so that no line is wider than max_width pixels (0: returned as it is).
+    // Lines break at spaces only (never at a zero width non-joiner); the spaces at a break are dropped, and a
+    // word wider than max_width stays whole on its own line. A '\n' still ends a line. A line that would read in
+    // the other direction than its paragraph (say, one that starts with a Latin word in Persian text) starts
+    // with an invisible RLM or LRM. Throws invalid_argument on malformed UTF-8 or a negative or NaN max_width.
+    std::string wrap(std::string_view utf8, float pixel_height, float max_width) const;
 
     // Shapes `utf8` into positioned glyphs in VISUAL order (left to right on the page), in font
     // units with y up. It makes the same decisions as draw_text (and shape_glyphs): joined letter
@@ -422,18 +442,19 @@ public:
 
     // A copy of `dst` with `utf8` drawn on it in `text_color`. The colour's alpha scales the glyph
     // coverage, so color(255, 255, 255, 128) gives translucent text ("red"_c and color("#ff8800")
-    // work too). (x, y) is where the text's layout box starts (its top-left corner); with
+    // work too). With `wrap` (the default) a line that would leave `dst` is broken (see wrap()); a word
+    // wider than the room stays whole and is clipped. (x, y) is where the text's layout box starts (its top-left corner); with
     // text_align::center or right, `x` is instead the centre or right edge of each line (see
     // text_align). The text may hang over the edges and is clipped. `dst` may have 1 to 4
     // channels: gray gets the luminance of the colour, and alpha is blended with the usual "over"
     // operator (see image::composite). Throws what render() throws, plus invalid_argument for an
     // empty `dst`.
     image draw_text(const image& dst, std::string_view utf8, float pixel_height, int x, int y,
-                    const color& text_color = color(), text_align align = text_align::left) const;
+                    const color& text_color = color(), text_align align = text_align::left, bool wrap = true) const;
     // The same, drawn into `dst` itself (no copy; see image::blend).
     void draw_text_in_place(image& dst, std::string_view utf8, float pixel_height, int x, int y,
                             const color& text_color = color(),
-                            text_align align = text_align::left) const;
+                            text_align align = text_align::left, bool wrap = true) const;
 
     // Packs the given characters (duplicates ignored) into one width x height
     // sheet with `padding` pixels between glyphs. Throws limit_error if they

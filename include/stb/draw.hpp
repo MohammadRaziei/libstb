@@ -150,6 +150,26 @@ public:
             align_ = a;
             return *this;
         }
+        // Whether long lines are broken (see font::wrap). On by default.
+        text_item& wrap(bool on) {
+            check();
+            wrap_ = on;
+            return *this;
+        }
+        // The width lines are broken at. 0, the default: as far as the edge of the picture.
+        text_item& max_width(float pixels) {
+            check();
+            if (!(pixels >= 0)) throw std::invalid_argument("canvas: max_width must be >= 0");
+            max_width_ = pixels;
+            return *this;
+        }
+        // The distance from one line to the next, as a multiple of the font's own. 1 by default.
+        text_item& line_spacing(float factor) {
+            check();
+            if (!(factor > 0 && factor <= 100)) throw std::invalid_argument("canvas: line_spacing must be in (0, 100]");
+            spacing_ = factor;
+            return *this;
+        }
         // Fill the text's layout box (grown by padding() on every side) with `c` before the
         // text is drawn. The alpha of `c` is honoured. No background by default.
         text_item& bg_color(const stb::color& c) {
@@ -182,6 +202,9 @@ public:
         text_align align_;
         std::optional<stb::color> bg_;
         int padding_ = 0;
+        float max_width_ = 0;
+        float spacing_ = 1;
+        bool wrap_ = true;
     };
 
     // One image on a canvas, as returned by add_image. It belongs to the canvas, like a text_item.
@@ -635,8 +658,7 @@ public:
         finished_ = true;
         for (const item& it : items_) {
             if (const text_item* t = std::get_if<text_item>(&it)) {
-                if (t->bg_) fill_box(*t);
-                t->font_->draw_text_in_place(img_, t->text_, t->px_, t->x_, t->y_, t->color_, t->align_);
+                draw_item(*t);
             } else if (const image_item* i = std::get_if<image_item>(&it)) {
                 img_.blend(i->img_, i->x_, i->y_, i->mode_, i->opacity_, i->op_);
             } else if (const outline_item* pi = std::get_if<outline_item>(&it)) {
@@ -688,9 +710,39 @@ private:
         return std::get<shape_item>(items_.back());
     }
 
+    // The text is broken into lines once, so that the background and the glyphs agree.
+    void draw_item(const text_item& t) {
+        std::string text = t.text_;
+        if (t.wrap_)
+            text = t.font_->wrap(text, t.px_,
+                                 t.max_width_ > 0 ? t.max_width_ : detail::room_for_text(img_.width(), t.x_, t.align_));
+        const bool spaced = t.spacing_ != 1;
+        text_size s{};
+        float pitch = 0;  // from one line to the next
+        if (t.bg_ || spaced) {
+            s = t.font_->measure(text, t.px_);
+            pitch = s.height / float(s.lines);
+            s.height += float(s.lines - 1) * pitch * (t.spacing_ - 1);
+            pitch *= t.spacing_;
+        }
+        if (t.bg_) fill_box(t, s);
+        if (!spaced) {
+            t.font_->draw_text_in_place(img_, text, t.px_, t.x_, t.y_, t.color_, t.align_, false);
+            return;
+        }
+        for (std::size_t from = 0, line = 0; from <= text.size(); ++line) {
+            const std::size_t stop = std::min(text.find('\n', from), text.size());
+            const std::string part = text.substr(from, stop - from);
+            from = stop + 1;
+            if (part.find_first_not_of('\r') == std::string::npos) continue;  // a blank line has nothing to draw
+            const std::int64_t y = t.y_ + std::llround(float(line) * pitch);
+            if (y < img_.height())
+                t.font_->draw_text_in_place(img_, part, t.px_, t.x_, int(y), t.color_, t.align_, false);
+        }
+    }
+
     // The text's layout box grown by its padding, clipped to the image, as one solid layer.
-    void fill_box(const text_item& t) {
-        const text_size s = t.font_->measure(t.text_, t.px_);
+    void fill_box(const text_item& t, const text_size& s) {
         // 64-bit: `long` is 32 bits on Windows, and padding() may be any int.
         const std::int64_t w = std::llround(s.width);
         const std::int64_t h = std::llround(s.height);

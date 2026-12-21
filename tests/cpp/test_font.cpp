@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -852,4 +853,55 @@ UTEST(libstb_font_tests, test_codepoints_are_exactly_the_code_points_with_a_glyp
         ASSERT_FALSE(expected.empty());
         ASSERT_TRUE(got == expected);
     }
+}
+
+// --- wrap: lines break at spaces only, and a word is never cut.
+UTEST(libstb_font_tests, test_wrap_breaks_at_spaces_and_keeps_long_words) {
+    const stb::font f = load();
+    const float two = f.measure("AB AB", 100).width;
+    ASSERT_TRUE(f.wrap("AB AB AB", 100, two) == "AB AB\nAB");
+    ASSERT_TRUE(f.wrap("AB   AB", 100, two - 1) == "AB\nAB");  // the spaces at a break are dropped
+    ASSERT_TRUE(f.wrap("ABABAB A", 100, 1) == "ABABAB\nA");    // too wide: whole, on its own line
+    ASSERT_TRUE(f.wrap("A\n\nA", 100, 1000) == "A\n\nA");
+    ASSERT_TRUE(f.wrap("AB AB", 100, 0) == "AB AB");
+    ASSERT_EQ(2, f.measure("AB AB AB", 100, two).lines);
+    ASSERT_THROWS(f.wrap("A", 100, -1), std::invalid_argument);
+}
+
+UTEST(libstb_font_tests, test_a_wrapped_line_keeps_the_direction_of_its_paragraph) {
+    const stb::font f = load();
+    ASSERT_TRUE(f.wrap("\xD8\xB3 AB", 100, 1) == "\xD8\xB3\n\xE2\x80\x8F" "AB");  // RLM
+    ASSERT_TRUE(f.wrap("AB \xD8\xB3", 100, 1) == "AB\n\xE2\x80\x8E\xD8\xB3");     // LRM
+    // the mark is only an instruction: it has no glyph and no width
+    ASSERT_EQ(f.measure("AB", 100).width, f.measure("\xE2\x80\x8F" "AB", 100).width);
+}
+
+UTEST(libstb_font_tests, test_canvas_wraps_and_spaces_lines) {
+    const stb::font f = load();
+    const stb::image white(300, 400, stb::pixel_format::rgb, std::vector<std::uint8_t>(300 * 400 * 3, 255));
+    const float one = f.measure("A", 100).width;
+    const float pitch = f.measure("A\nA", 100).height / 2;
+    stb::canvas got(white), want(white);
+    got.add_text("A A", 5, 5).font(f, 100).max_width(one).line_spacing(1.5f);
+    want.add_text("A", 5, 5).font(f, 100);
+    want.add_text("A", 5, 5 + int(std::lround(pitch * 1.5f))).font(f, 100);
+    const stb::image a = got.finish(), b = want.finish();
+    ASSERT_TRUE(std::equal(a.data(), a.data() + a.size(), b.data()));
+}
+
+UTEST(libstb_font_tests, test_drawing_wraps_at_the_edge_of_the_picture_unless_told_not_to) {
+    const stb::font f = load();
+    const float one = f.measure("A", 100).width;
+    const int w = int(one * 1.5f) + 1;
+    const stb::image white(w, 400, stb::pixel_format::rgb, std::vector<std::uint8_t>(std::size_t(w) * 400 * 3, 255));
+    const auto same = [](const stb::image& a, const stb::image& b) {
+        return std::equal(a.data(), a.data() + a.size(), b.data());
+    };
+    const stb::image wrapped = f.draw_text(white, "A A", 100, 0, 0);
+    ASSERT_TRUE(same(wrapped, f.draw_text(white, "A\nA", 100, 0, 0)));
+    stb::canvas c(white), off(white);
+    c.add_text("A A", 0, 0).font(f, 100);
+    off.add_text("A A", 0, 0).font(f, 100).wrap(false);
+    ASSERT_TRUE(same(c.finish(), wrapped));
+    ASSERT_TRUE(same(off.finish(), f.draw_text(white, "A A", 100, 0, 0, stb::color(), stb::text_align::left, false)));
 }
