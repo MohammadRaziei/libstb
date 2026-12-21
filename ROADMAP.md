@@ -6,8 +6,8 @@ Version numbers are targets, not promises.
 ## 0.13: finish what is open
 - [x] `stb/interop/opencv.hpp` (ADR-0007)
 - [x] `stb/interop/eigen.hpp` (ADR-0007)
-- [ ] `colorspace`, `metrics` and `tone` generic over every pixel type
-- [ ] Python: `uint16`, `uint32` and `double` images
+- [x] `colorspace`, `metrics` and `tone` generic over every pixel type
+- [x] Python: `uint16`, `uint32` and `double` images
 - [ ] Golden hashes confirmed on Windows and macOS
 
 ## 0.14: text
