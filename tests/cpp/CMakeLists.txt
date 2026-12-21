@@ -28,6 +28,16 @@ target_compile_definitions(test_stb_cpp PRIVATE
 find_package(Threads REQUIRED)
 target_link_libraries(test_stb_cpp PRIVATE Threads::Threads)
 
+# The OpenCV bridge (ADR-0007) is tested only where OpenCV is found.
+find_package(OpenCV QUIET COMPONENTS core)
+if(OpenCV_FOUND)
+    target_include_directories(test_stb_cpp SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(test_stb_cpp PRIVATE ${OpenCV_LIBS})
+else()
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/test_interop_opencv.cpp
+        PROPERTIES HEADER_FILE_ONLY ON)
+endif()
+
 add_test(NAME test_stb_cpp COMMAND $<TARGET_FILE:test_stb_cpp>)
 
 add_custom_target(stb_test_cpp
