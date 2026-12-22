@@ -352,6 +352,18 @@ public:
     // (400 regular, 700 bold) are the axis's own units.
     font with_weight(int weight) const;
 
+    // ---- fallback fonts. A font with no glyph for a character is not enough for mixed text (Persian and Latin,
+    // emoji, CJK): the result of a.with_fallback(b) draws each character with the first of a, b, and the fonts
+    // already chained to either, that has a glyph for it. It is a font like any other: measure, wrap, render, draw_text,
+    // the canvas and with_variation (which keeps the chain) all use the fallbacks. Spaces, digits, marks and joiners
+    // stay with the font of the character before them when it has them, so a word is not cut in two fonts. A character
+    // no font has is drawn as the first font's .notdef. Every font draws at the same pixel_height; the lines are as
+    // high as the first font says. Text that the first font covers completely is laid out exactly as before.
+    // shape(), shape_glyphs(), outline(), glyph_index() and the other per-glyph calls use the first font only (a glyph
+    // index belongs to one font). Throws invalid_argument for more than max_fallbacks fonts in the chain.
+    static constexpr std::size_t max_fallbacks = 16;
+    font with_fallback(const font& other) const;
+
     // One entry per font of a file (a .ttc gives one for each of its faces), read from the name,
     // OS/2 and head tables alone: no cmap, outlines or metrics are parsed, and a file on disk is
     // mapped, not read. A face that is not a font (no head and no OS/2 table) is left out. Throws

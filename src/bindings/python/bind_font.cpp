@@ -193,6 +193,7 @@ void bind_font(nb::module_& m) {
         .def("with_variation", [](const font& f, const std::string& tag, float value) { return f.with_variation(tag, value); },
              "tag"_a, "value"_a)
         .def("with_weight", [](const font& f, int weight) { return f.with_weight(weight); }, "weight"_a)
+        .def("with_fallback", [](const font& f, nb::handle other) { return f.with_fallback(font_of(other)); }, "other"_a)
         .def_static(
             "scan",
             [](const stb::path& path) { return face_tuples(font::scan(path)); }, "path"_a,

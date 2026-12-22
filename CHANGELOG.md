@@ -8,6 +8,7 @@ This file was generated from the git history (61 commits, tags `v0.3.0`, `v0.4.0
 ## [Unreleased]
 
 ### Added
+- **`font::with_fallback()` (Python `Font.with_fallback`): a font that draws each character with the first font of a chain that has a glyph for it** (Persian with Latin, CJK, emoji...). It is an ordinary `font`, so `measure`, `wrap`, `render`, `draw_text` and the canvas use the fallbacks; spaces, digits, marks and joiners stay with the font before them, each run is shaped by its own font, and the runs are put in bidirectional order. Text the first font covers is laid out exactly as before; `shape()`, `outline()` and the other per-glyph calls use the first font only.
 - **Line wrapping: `font::wrap()`, a `max_width` argument of `font::measure()`, and `max_width()` / `line_spacing()` on a canvas text** (Python `Font.wrap`, `Font.measure`, `CanvasText`). Lines break at spaces only, so joined letters are never cut.
 - **Changed: `draw_text()` and canvas text now wrap by default at the edge of the image** instead of clipping there; `wrap=False` / `.wrap(false)` restores the old behaviour.
 - **`<stb/interop/eigen.hpp>`: `from_eigen()` / `to_eigen()` copy and `wrap_eigen()` / `view_eigen()` share the pixels of gray images** (ADR-0007). Optional header.

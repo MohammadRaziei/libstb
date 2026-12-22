@@ -100,6 +100,9 @@ struct font::impl {
     int index = 0;
     // A font made by with_variation has no bytes of its own: its face reads those of `base`, which it keeps alive.
     std::shared_ptr<const impl> base;
+    // with_fallback: the fonts that draw the characters this one has no glyph for, in order (never a font with its own
+    // fallbacks: the chain is flattened when it is made, so there is no cycle).
+    std::vector<std::shared_ptr<const impl>> fallbacks;
 
     float scale(float pixel_height) const { return face.scale_for_pixel_height(pixel_height); }
 
@@ -137,9 +140,10 @@ int check_cp(char32_t cp) {
 // One pass over the text: where every glyph's pen and baseline are.
 struct layout {
     struct item {
-        int gid;         // glyph index in the font
+        int gid;         // glyph index in the font `font`
         float x;         // pen position
         float baseline;
+        const font::impl* owner;  // the font of this glyph: the text's own, or one of its fallbacks
     };
     std::vector<item> items;
     float width = 0;
@@ -160,15 +164,139 @@ private:
     const font::impl& f_;
 };
 
+struct shaped_glyph_of {
+    visual_glyph g;
+    const font::impl* owner;
+};
+
+// Characters that go with the one before them whatever the font: line breaks and the invisible joiners and marks.
+bool stays_with_previous(char32_t cp) {
+    return cp == U'\n' || cp == U'\r' || (cp >= 0x200B && cp <= 0x200F) || cp == 0x061C || cp == 0x2060 ||
+           (cp >= 0xFE00 && cp <= 0xFE0F);
+}
+
+// The font of each character: the first of `chain` with a glyph for it. A character without a strong direction (a
+// space, a digit, a mark) stays with the font before it when that one has it, so words and marks are not cut.
+// Nothing has a glyph: the first font, which draws its .notdef.
+std::size_t pick_font(const std::vector<const font::impl*>& chain, char32_t cp, std::size_t previous) {
+    if (stays_with_previous(cp)) return previous;
+    const bidi::cls c = bidi::classify(cp);
+    const bool strong = c == bidi::cls::L || c == bidi::cls::R || c == bidi::cls::AL;
+    const int icp = cp > 0x10FFFF ? 0 : int(cp);
+    if (!strong && chain[previous]->face.glyph_index(icp) != 0) return previous;
+    for (std::size_t i = 0; i < chain.size(); ++i)
+        if (chain[i]->face.glyph_index(icp) != 0) return i;
+    return 0;
+}
+
+// The glyphs of `logical` in visual order. With fallback fonts, a line is cut into runs of one font, each run is
+// shaped by its own font (joining, GSUB, GPOS) as a line of its own, and the runs are put in the order of the
+// bidirectional algorithm: left to right in a left-to-right paragraph, the other way round in a right-to-left one, and
+// a stretch of right-to-left runs reversed. ponytail: runs are ordered as wholes (UAX #9 would look at each character),
+// and a Persian word cut in two fonts is not joined across the cut.
+std::vector<shaped_glyph_of> shape_text(const font::impl& f, const std::u32string& logical) {
+    std::vector<shaped_glyph_of> out;
+    std::vector<const font::impl*> chain{&f};
+    for (const auto& fb : f.fallbacks) chain.push_back(fb.get());
+
+    std::vector<std::size_t> pick(logical.size());
+    bool fallback_used = false;
+    for (std::size_t i = 0, prev = 0; i < logical.size() && chain.size() > 1; ++i) {
+        prev = pick[i] = pick_font(chain, logical[i], prev);
+        fallback_used = fallback_used || prev != 0;
+    }
+    if (!fallback_used) {
+        for (const visual_glyph& g : text_shaper(font_glyphs(f)).shape(logical)) out.push_back({g, &f});
+        return out;
+    }
+
+    struct run {
+        std::size_t begin, end, font;
+        bool rtl;       // where the run is placed
+        bool base_rtl;  // the direction it is shaped in
+    };
+    for (std::size_t line = 0; line <= logical.size();) {
+        std::size_t stop = logical.find(U'\n', line);
+        if (stop == std::u32string::npos) stop = logical.size();
+        std::vector<run> runs;
+        for (std::size_t i = line; i < stop;) {
+            std::size_t j = i;
+            while (j < stop && pick[j] == pick[i]) ++j;
+            runs.push_back({i, j, pick[i], false, false});
+            i = j;
+        }
+        // The first strong character decides the direction of the paragraph.
+        bool paragraph_rtl = false;
+        for (std::size_t i = line; i < stop; ++i) {
+            const bidi::cls c = bidi::classify(logical[i]);
+            if (c == bidi::cls::L || c == bidi::cls::R || c == bidi::cls::AL) {
+                paragraph_rtl = c != bidi::cls::L;
+                break;
+            }
+        }
+        // A run of right-to-left letters only is placed right to left, one of left-to-right letters only left to
+        // right; a run with both, or with neither, goes the way of the paragraph.
+        // A run of one direction is shaped in the direction its trailing spaces belong to: that of the letters on both
+        // sides of them if they agree, else the paragraph's (UAX #9 N1, N2).
+        for (std::size_t k = 0; k < runs.size(); ++k) {
+            run& r = runs[k];
+            bool has_l = false, has_r = false;
+            for (std::size_t i = r.begin; i < r.end; ++i) {
+                const bidi::cls c = bidi::classify(logical[i]);
+                has_l = has_l || c == bidi::cls::L;
+                has_r = has_r || c == bidi::cls::R || c == bidi::cls::AL;
+            }
+            r.rtl = has_r == has_l ? paragraph_rtl : has_r;
+            r.base_rtl = paragraph_rtl;
+            if (has_r != has_l) {
+                bool next_rtl = paragraph_rtl;
+                for (std::size_t i = r.end; i < stop; ++i) {
+                    const bidi::cls c = bidi::classify(logical[i]);
+                    if (c == bidi::cls::L || c == bidi::cls::R || c == bidi::cls::AL) {
+                        next_rtl = c != bidi::cls::L;
+                        break;
+                    }
+                }
+                if (next_rtl == r.rtl) r.base_rtl = r.rtl;
+            }
+        }
+        // Stretches of runs with the same direction, in the order they are drawn.
+        std::vector<std::pair<std::size_t, std::size_t>> stretches;  // [first, last) in `runs`
+        for (std::size_t i = 0; i < runs.size();) {
+            std::size_t j = i;
+            while (j < runs.size() && runs[j].rtl == runs[i].rtl) ++j;
+            stretches.push_back({i, j});
+            i = j;
+        }
+        if (paragraph_rtl) std::reverse(stretches.begin(), stretches.end());
+        for (const auto& [a, b] : stretches) {
+            std::vector<const run*> ordered;
+            for (std::size_t k = a; k < b; ++k) ordered.push_back(&runs[k]);
+            if (runs[a].rtl) std::reverse(ordered.begin(), ordered.end());
+            for (const run* r : ordered) {
+                const font::impl& rf = *chain[r->font];
+                shaper_options opt;
+                opt.direction = r->base_rtl ? bidi::base_dir::rtl : bidi::base_dir::ltr;
+                for (const visual_glyph& g :
+                     text_shaper(font_glyphs(rf)).shape(std::u32string_view(logical).substr(r->begin, r->end - r->begin), opt))
+                    out.push_back({g, &rf});
+            }
+        }
+        if (stop < logical.size()) out.push_back({visual_glyph{0, U'\n', std::uint32_t(stop)}, &f});
+        line = stop + 1;
+    }
+    return out;
+}
+
 layout do_layout(const font::impl& f, const std::u32string& logical, float px) {
     // Glyphs in visual order: right-to-left lines (Persian, Arabic, ...) are joined, substituted
     // with the font's GSUB features and reordered; other text is one glyph per character.
-    const std::vector<visual_glyph> glyphs = text_shaper(font_glyphs(f)).shape(logical);
-    const float s = f.scale(px);
+    const std::vector<shaped_glyph_of> glyphs = shape_text(f, logical);
+    const float ps = f.scale(px);  // the lines are as high as this font says, whatever draws the glyphs
     int asc = 0, desc = 0, gap = 0;
     f.face.v_metrics(asc, desc, gap);
-    const float ascent = asc * s;
-    const float line_h = (asc - desc + gap) * s;
+    const float ascent = asc * ps;
+    const float line_h = (asc - desc + gap) * ps;
 
     // A mark the font's GPOS has no anchor for (harakat in a font without mark attachment) is
     // centred on the ink of the letter before it and stacked above or below its ink box. `base` is
@@ -183,7 +311,16 @@ layout do_layout(const font::impl& f, const std::u32string& logical, float px) {
     bool has_prev = false;
     float base_x = 0;  // the pen where the last glyph that takes room was put: GPOS marks hang on it
     bool prev_kerned = false;  // the last glyph's kerning is the font's GPOS lookups (see visual_glyph::kerned)
-    for (const visual_glyph& sg : glyphs) {
+    const font::impl* prev_font = &f;
+    for (const shaped_glyph_of& sh : glyphs) {
+        const visual_glyph& sg = sh.g;
+        const font::impl& cf = *sh.owner;
+        const float s = cf.scale(px);
+        if (&cf != prev_font) {  // glyph indices, kerning and marks mean something only inside one font
+            prev_font = &cf;
+            has_prev = false;
+            base.valid = false;
+        }
         if (sg.cp == U'\n' && sg.gid == 0) {
             lay.width = std::max(lay.width, x);
             x = 0;
@@ -196,10 +333,10 @@ layout do_layout(const font::impl& f, const std::u32string& logical, float px) {
         const int gid = int(sg.gid);
         const float baseline = ascent + line * line_h;
         if (sg.attached && has_prev) {  // placed by the font's GPOS: takes no room, breaks no pair
-            lay.items.push_back({gid, base_x + float(sg.mark_x + sg.shift_x) * s, baseline - float(sg.mark_y + sg.shift_y) * s});
+            lay.items.push_back({gid, base_x + float(sg.mark_x + sg.shift_x) * s, baseline - float(sg.mark_y + sg.shift_y) * s, &cf});
             continue;
         }
-        const truetype::box ink = f.face.bitmap_box(gid, s, s);
+        const truetype::box ink = cf.face.bitmap_box(gid, s, s);
         const int bx0 = ink.x0, by0 = ink.y0, bx1 = ink.x1, by1 = ink.y1;
         const bool has_ink = bx1 > bx0 && by1 > by0;
         if (base.valid && has_ink && is_arabic_mark(sg.cp)) {
@@ -211,17 +348,17 @@ layout do_layout(const font::impl& f, const std::u32string& logical, float px) {
                 dy = (base.top - mark_gap) - float(by1);
                 base.top = float(by0) + dy;
             }
-            lay.items.push_back({gid, base.cx - 0.5f * float(bx0 + bx1), baseline + dy});
+            lay.items.push_back({gid, base.cx - 0.5f * float(bx0 + bx1), baseline + dy, &cf});
             continue;  // a mark takes no room and does not break kerning
         }
         int adv = 0, lsb = 0;
-        f.face.h_metrics(gid, adv, lsb);
+        cf.face.h_metrics(gid, adv, lsb);
         if (is_arabic_mark(sg.cp)) {  // a mark without a letter to sit on: where it is, with no room
-            lay.items.push_back({gid, x + float(sg.shift_x) * s, baseline - float(sg.shift_y) * s});
+            lay.items.push_back({gid, x + float(sg.shift_x) * s, baseline - float(sg.shift_y) * s, &cf});
             continue;
         }
-        if (has_prev && !(sg.kerned && prev_kerned)) x += f.face.kern_advance(prev, gid) * s;
-        lay.items.push_back({gid, x + float(sg.shift_x) * s, baseline - float(sg.shift_y) * s});
+        if (has_prev && !(sg.kerned && prev_kerned)) x += cf.face.kern_advance(prev, gid) * s;
+        lay.items.push_back({gid, x + float(sg.shift_x) * s, baseline - float(sg.shift_y) * s, &cf});
         base_x = x;
         base = has_ink ? ink_box{true, x + 0.5f * float(bx0 + bx1), float(by0), float(by1)} : ink_box{};
         x += float(adv + sg.kern) * s;
@@ -549,8 +686,21 @@ font font::with_variation(std::string_view tag, float value) const {
     p->base = impl_->base ? impl_->base : impl_;  // never a chain of instances: they all read the root's bytes
     p->index = impl_->index;
     p->face = impl_->face;  // a view onto the root's bytes, plus the coordinates set so far
+    p->fallbacks = impl_->fallbacks;
     if (!p->face.set_variation(otl::make_tag(tag[0], tag[1], tag[2], tag[3]), value))
         throw std::invalid_argument("the font has no variation axis '" + std::string(tag) + "'");
+    return font(std::move(p));
+}
+
+font font::with_fallback(const font& other) const {
+    auto p = std::make_shared<impl>();
+    p->base = impl_->base ? impl_->base : impl_;
+    p->index = impl_->index;
+    p->face = impl_->face;
+    p->fallbacks = impl_->fallbacks;
+    p->fallbacks.push_back(other.impl_);
+    p->fallbacks.insert(p->fallbacks.end(), other.impl_->fallbacks.begin(), other.impl_->fallbacks.end());
+    if (p->fallbacks.size() > max_fallbacks) throw std::invalid_argument(sformat("a font has at most %d fallback fonts", int(max_fallbacks)));
     return font(std::move(p));
 }
 
@@ -1009,9 +1159,11 @@ text_bitmap font::render(std::string_view utf8, float px, std::size_t max_bytes)
     }
 
     // Rasterise each distinct character once.
-    std::unordered_map<int, glyph> cache;
-    for (const auto& it : L.items)
-        if (!cache.count(it.gid)) cache.emplace(it.gid, render_glyph_index(*impl_, it.gid, px));
+    std::map<std::pair<const impl*, int>, glyph> cache;
+    for (const auto& it : L.items) {
+        const auto key = std::make_pair(it.owner, it.gid);
+        if (!cache.count(key)) cache.emplace(key, render_glyph_index(*it.owner, it.gid, px));
+    }
 
     // Canvas = layout box plus any overhanging ink.
     long long minx = 0, miny = 0;
@@ -1023,7 +1175,7 @@ text_bitmap font::render(std::string_view utf8, float px, std::size_t max_bytes)
     };
     std::vector<placed> placements;
     for (const auto& it : L.items) {
-        const glyph& g = cache.at(it.gid);
+        const glyph& g = cache.at({it.owner, it.gid});
         if (g.bitmap.empty()) continue;
         const long long gx = std::llround(it.x) + g.x_offset;
         const long long gy = std::llround(it.baseline) + g.y_offset;

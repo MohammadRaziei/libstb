@@ -279,6 +279,15 @@ class Font:
         """`with_variation("wght", weight)` for a font that has a weight axis, else this font unchanged."""
         return Font(self._f.with_weight(weight))
 
+    def with_fallback(self, other: "Font") -> "Font":
+        """A font that draws each character with the first of this font, `other` and the fonts already chained to
+        either, that has a glyph for it. It is used like any Font: measure, wrap, render, Image.draw_text and the
+        Canvas all use the fallbacks. Spaces, digits, marks and joiners stay with the font of the character before
+        them when it has them. Lines are as high as the first font says. `shape`, `outline`, `glyph_index` and the
+        other per-glyph calls use the first font only. Raises ValueError for more than 16 fonts in the chain.
+        """
+        return Font(self._f.with_fallback(other))
+
     @staticmethod
     def scan(source: Source) -> List[FontFaceInfo]:
         """Name and style of every face of a file (a .ttc gives one entry per face), read from the

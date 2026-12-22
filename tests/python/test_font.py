@@ -943,3 +943,18 @@ def test_wrap_is_on_by_default_and_can_be_turned_off(font):
     c = stb.Canvas(img)
     c.add_text("A A").font(font, 100).wrap(True).max_width(one).line_spacing(1)
     assert np.array_equal(np.asarray(c.finish()), broken)
+
+
+def test_with_fallback_draws_the_characters_the_first_font_lacks():
+    latin = Font.open(FONT_PATH.with_name("libstb-latin-test.ttf"))
+    fa = Font.open(FONT_PATH.with_name("libstb-fa-test.ttf"))
+    f = latin.with_fallback(fa)
+    assert f.measure("AB", 100).width == latin.measure("A", 100).width + fa.measure("B", 100).width
+    assert latin.measure("B", 100).width != f.measure("B", 100).width       # latin was left alone
+    assert f.wrap("AB AB", 100, f.measure("AB", 100).width) == "AB\nAB"
+    img = stb.Image(np.full((200, 400, 3), 255, np.uint8))
+    assert np.asarray(img.draw_text("AB", f, 100)).min() < 255
+    with pytest.raises(ValueError):
+        g = latin
+        for _ in range(17):
+            g = g.with_fallback(fa)

@@ -13,7 +13,7 @@ Version numbers are targets, not promises.
 ## 0.14: text
 - [x] Line wrapping (`max_width`) and line spacing
 - [ ] Vertical anchor of a text
-- [ ] Font fallback
+- [x] Font fallback
 - [ ] Text outline and shadow
 - [ ] GPOS cursive attachment (lookup type 3)
 

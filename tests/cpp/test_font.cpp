@@ -905,3 +905,68 @@ UTEST(libstb_font_tests, test_drawing_wraps_at_the_edge_of_the_picture_unless_to
     ASSERT_TRUE(same(c.finish(), wrapped));
     ASSERT_TRUE(same(off.finish(), f.draw_text(white, "A A", 100, 0, 0, stb::color(), stb::text_align::left, false)));
 }
+
+// --- fallback fonts. latin-test has A V e f i (A is 70 wide), test has A B (A 60, B 50, no Arabic), fa-test has
+// ASCII and Arabic with proportional widths.
+namespace {
+stb::font data_font(const char* name) { return stb::font::open(std::string(LIBSTB_TEST_DATA_DIR) + "/" + name); }
+}  // namespace
+
+UTEST(libstb_font_tests, test_fallback_draws_each_character_with_the_first_font_that_has_it) {
+    const stb::font latin = data_font("libstb-latin-test.ttf"), fa = data_font("libstb-fa-test.ttf");
+    const stb::font f = latin.with_fallback(fa);
+    ASSERT_EQ(latin.measure("A", 100).width + fa.measure("B", 100).width, f.measure("AB", 100).width);
+    ASSERT_EQ(fa.measure("Z", 100).width, f.measure("Z", 100).width);
+    ASSERT_EQ(latin.measure("A A", 100).width, f.measure("A A", 100).width);  // the space stays with the A
+    ASSERT_EQ(latin.metrics(100).ascent, f.metrics(100).ascent);
+    // nothing has U+4E00: the first font's .notdef
+    ASSERT_EQ(latin.measure("\xE4\xB8\x80", 100).width, f.measure("\xE4\xB8\x80", 100).width);
+}
+
+UTEST(libstb_font_tests, test_text_the_first_font_covers_is_laid_out_as_before) {
+    const stb::font latin = data_font("libstb-latin-test.ttf");
+    const stb::font f = latin.with_fallback(data_font("libstb-fa-test.ttf"));
+    const stb::text_bitmap a = latin.render("AVe fi\nAA", 40), b = f.render("AVe fi\nAA", 40);
+    ASSERT_EQ(a.origin_x, b.origin_x);
+    ASSERT_TRUE(std::equal(a.bitmap.data(), a.bitmap.data() + a.bitmap.size(), b.bitmap.data()));
+}
+
+UTEST(libstb_font_tests, test_fallback_chain_is_flat_kept_by_variation_and_bounded) {
+    const stb::font a = data_font("libstb-latin-test.ttf"), b = data_font("libstb-test.ttf"), c = data_font("libstb-fa-test.ttf");
+    const stb::font chain = a.with_fallback(b.with_fallback(c));
+    ASSERT_EQ(b.measure("B", 100).width, chain.measure("B", 100).width);  // b comes before c in the chain
+    ASSERT_TRUE(b.measure("B", 100).width != c.measure("B", 100).width);
+    ASSERT_EQ(c.measure("Z", 100).width, chain.measure("Z", 100).width);
+    ASSERT_EQ(chain.measure("Z", 100).width, chain.with_weight(700).measure("Z", 100).width);
+    stb::font many = a;
+    for (std::size_t i = 0; i < stb::font::max_fallbacks; ++i) many = many.with_fallback(b);
+    ASSERT_THROWS(many.with_fallback(b), std::invalid_argument);
+    ASSERT_EQ(50.0f, b.measure("Z", 100).width);  // with_fallback left the fonts it was given alone
+}
+
+UTEST(libstb_font_tests, test_fallback_keeps_the_order_of_mixed_direction_text) {
+    const stb::font latin = data_font("libstb-latin-test.ttf"), fa = data_font("libstb-fa-test.ttf");
+    const stb::font f = latin.with_fallback(fa);
+    const std::string seen = "\xD8\xB3";  // U+0633
+    // A left-to-right paragraph: A, then the Arabic letter, then B.
+    const stb::text_bitmap ltr = f.render("A " + seen + " B", 60);
+    const stb::text_bitmap one_a = latin.render("A", 60);
+    // A is the first thing on the line
+    for (int y = 0; y < one_a.bitmap.height(); ++y)
+        for (int x = 0; x < one_a.bitmap.width(); ++x)
+            ASSERT_EQ(int(one_a.bitmap.data()[y * one_a.bitmap.stride() + x]),
+                      int(ltr.bitmap.data()[(y - one_a.origin_y + ltr.origin_y) * ltr.bitmap.stride() + x - one_a.origin_x + ltr.origin_x]));
+    // a right-to-left paragraph shows the same pieces the other way round: the widths are the same
+    const stb::text_bitmap rtl = f.render(seen + " A " + seen, 60);
+    ASSERT_EQ(f.measure(seen + " A " + seen, 60).lines, 1);
+    ASSERT_TRUE(rtl.bitmap.width() > 0);
+    ASSERT_EQ(f.measure("A " + seen + " B", 60).width,
+              latin.measure("A ", 60).width + fa.measure(seen + " B", 60).width);
+}
+
+UTEST(libstb_font_tests, test_wrap_and_lines_use_the_fallback_fonts) {
+    const stb::font f = data_font("libstb-latin-test.ttf").with_fallback(data_font("libstb-fa-test.ttf"));
+    const float ab = f.measure("AB", 100).width;
+    ASSERT_TRUE(f.wrap("AB AB", 100, ab) == "AB\nAB");
+    ASSERT_EQ(2, f.measure("AB AB", 100, ab).lines);
+}
