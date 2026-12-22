@@ -26,6 +26,17 @@ Version numbers are targets, not promises.
 - [ ] QOI
 - [ ] Animated GIF (all frames, read and write), palette and dithering
 
+## Denoising (on the way to BM3D)
+- [x] BM3D, fast profile (hard-threshold stage only)
+- [ ] Noise: adding Gaussian noise (for tests and benchmarks) and estimating sigma
+- [ ] Non-local means (with an integral image) as the first, cheaper denoiser
+- [ ] BM3D, normal profile (Wiener stage), then superpixel-guided variants
+
+## More after these
+- [ ] CFF subsetting and static instancing of variable fonts, WOFF2
+- [ ] Distance transform and SDF, image pyramid, dithering
+- [ ] COLR/CPAL colour fonts, justify and ellipsis, `paragraph` with spans
+
 ## Performance (alongside the releases)
 - [ ] Benchmarks of warp, threshold and the rasterizer
 - [ ] SIMD for the blend modes that still go pixel by pixel

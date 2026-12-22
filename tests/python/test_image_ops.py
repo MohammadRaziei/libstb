@@ -338,3 +338,28 @@ def test_guided_filter_image_forms_radius_zero_and_errors():
         stb.guided_filter(img, 1, 0.01, stb.Image(rand8(12, 15, 1, seed=47)))
     with pytest.raises(TypeError):  # a guide that is not an Image: the kinds of the two must be the same
         stb.guided_filter(img, 1, 0.01, np.zeros((12, 14), dtype=np.float32))
+
+
+# ------------------------------------------------------------------------------------------------ bm3d
+
+
+def test_bm3d_removes_noise_and_keeps_the_type_and_shape():
+    rng = np.random.default_rng(0)
+    y, x = np.mgrid[0:64, 0:64]
+    clean = np.where((x // 8 + y // 8) % 2, 0.75, 0.25).astype(np.float32)[..., None].repeat(3, axis=2)
+    sigma = 25 / 255
+    noisy = np.clip(clean + rng.normal(0, sigma, clean.shape), 0, 1).astype(np.float32)
+    out = stb.bm3d(noisy, sigma)
+    assert out.shape == noisy.shape and out.dtype == np.float32
+    assert np.mean((out - clean) ** 2) < 0.4 * np.mean((noisy - clean) ** 2)
+    img = stb.bm3d(stb.Image(np.ascontiguousarray((noisy * 255).astype(np.uint8))), sigma)
+    assert isinstance(img, stb.Image) and (img.width, img.height) == (64, 64)
+
+
+def test_bm3d_refuses_a_bad_sigma_and_a_small_picture():
+    a = np.zeros((16, 16), np.float32)
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            stb.bm3d(a, bad)
+    with pytest.raises(ValueError):
+        stb.bm3d(np.zeros((7, 16), np.float32), 0.1)

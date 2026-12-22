@@ -50,7 +50,7 @@ from .libstb_py import (
     unsharp_mask_inplace, erode_inplace, dilate_inplace, morph_open_inplace, morph_close_inplace, morph_gradient_inplace, top_hat_inplace, black_hat_inplace,
 )
 from .libstb_py import (ToneMode, apply_lut, auto_contrast, clahe, equalize, gamma, gamma_lut, histogram, levels, levels_lut, match_histogram)
-from .libstb_py import (ColorSpace, bilateral_filter, convert_color, guided_filter, mae, median_filter, mse, pixelize, psnr, ssim, ssim_map, unsharp_mask)
+from .libstb_py import (ColorSpace, bilateral_filter, bm3d, convert_color, guided_filter, mae, median_filter, mse, pixelize, psnr, ssim, ssim_map, unsharp_mask)
 from .libstb_py import (AdaptiveMethod, ComponentStat, Components, Connectivity, MorphShape, adaptive_threshold, black_hat, canny, connected_components,
                         dilate, erode, morph_close, morph_gradient, morph_open, otsu_threshold, scharr, structuring_element,
                         threshold, top_hat)
@@ -183,7 +183,7 @@ __all__ = [
     "ToneMode", "histogram", "equalize", "auto_contrast", "clahe", "match_histogram", "gamma", "levels", "gamma_lut", "levels_lut", "apply_lut",
     "ColorSpace", "convert_color", "AdaptiveMethod", "ComponentStat", "Components", "Connectivity", "MorphShape", "adaptive_threshold",
     "black_hat", "canny", "connected_components", "dilate", "erode", "morph_close", "morph_gradient", "morph_open",
-    "otsu_threshold", "scharr", "structuring_element", "threshold", "top_hat", "median_filter", "bilateral_filter", "guided_filter", "Homography", "InterpolationMethod", "warp_affine", "warp_perspective", "unsharp_mask", "pixelize", "mae", "mse", "psnr", "ssim", "ssim_map",
+    "otsu_threshold", "scharr", "structuring_element", "threshold", "top_hat", "median_filter", "bilateral_filter", "bm3d", "guided_filter", "Homography", "InterpolationMethod", "warp_affine", "warp_perspective", "unsharp_mask", "pixelize", "mae", "mse", "psnr", "ssim", "ssim_map",
     "Font", "Canvas", "CanvasText", "CanvasShape", "CanvasImage", "CanvasOutline", "CanvasRegions", "Outline", "Matrix", "BlendMode", "CompositeOp", "Align", "FontMetrics", "FontAxis", "FontCacheSettings", "FontEmbedding", "FontSubset", "FontFaceInfo", "SystemFont", "Glyph", "GlyphMetrics", "DesignMetrics", "ShapedGlyph", "TextSize", "RenderedText", "Atlas", "AtlasGlyph",
     "estimate_text", "estimate_metrics",
     "zlib_compress", "zlib_decompress", "DEFAULT_ZLIB_LEVEL", "DEFAULT_ZLIB_MAX_BYTES",

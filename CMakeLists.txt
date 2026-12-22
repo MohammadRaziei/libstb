@@ -141,6 +141,7 @@ function(libstb_apply_core_build_settings target)
         set_source_files_properties(
             ${PROJECT_SOURCE_DIR}/src/image/math_ops.cpp
             ${PROJECT_SOURCE_DIR}/src/image/filter.cpp
+            ${PROJECT_SOURCE_DIR}/src/image/denoise.cpp
             ${PROJECT_SOURCE_DIR}/src/image/tone.cpp
             ${PROJECT_SOURCE_DIR}/src/image/colorspace.cpp
             ${PROJECT_SOURCE_DIR}/src/image/metrics.cpp

@@ -509,6 +509,17 @@ void bind_image_ops(nb::module_& m, nb::class_<stb::image>& image_cls) {
                  },
                  "src"_a, "radius"_a, "eps"_a, "guide"_a, nb::kw_only(), "edge"_a = "clamp", (std::string(guided_doc) + kinds_doc).c_str());
 
+    // ---- bm3d
+    const std::string bm3d_doc =
+        "Removes noise of standard deviation `sigma` (in units of the full range 0 to 1: 25 on 8 bits is 25 / 255) with BM3D, the\n"
+        "fast profile (its first, hard-threshold stage): similar 8 x 8 blocks are stacked, transformed (DCT, Haar), cleared of small\n"
+        "coefficients and put back, weighted. Gray (1 or 2 channels) or colour (3 or 4: blocks matched on an opponent-space luma,\n"
+        "the same stacks filter every channel); alpha is copied. Needs a picture of at least 8 x 8. The result is the same on every\n"
+        "number of threads. Takes an Image (a new Image) or a float32 array of shape (H, W) or (H, W, C) (a new array).\n";
+    def_dispatch(m, image_cls, "bm3d", stb_kinds,
+                 [](const auto& x, float sigma) { return of_kind<kind_of<decltype(x)>>(stb::bm3d(x, sigma)); },
+                 "src"_a, "sigma"_a, (std::string(bm3d_doc) + kinds_doc).c_str());
+
     // ---- warp_affine, warp_perspective
     nb::enum_<stb::interpolation_method>(m, "InterpolationMethod",
                                   "How a warp reads a value between pixel centres. Functions that take an InterpolationMethod also take its\n"

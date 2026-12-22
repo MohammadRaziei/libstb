@@ -27,6 +27,7 @@
 #include "stb/mat.hpp"
 #include "stb/image.hpp"
 #include "stb/filter.hpp"
+#include "stb/denoise.hpp"
 #include "stb/tone.hpp"
 #include "stb/colorspace.hpp"
 #include "stb/metrics.hpp"
